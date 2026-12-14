@@ -3,5 +3,6 @@
 enum WidgetCatalog {
     static func registerAll(in registry: WidgetRegistry) {
         registry.register(TerminalWidgetController.descriptor)
+        registry.register(SystemMonitorWidgetController.descriptor)
     }
 }
