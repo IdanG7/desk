@@ -1,0 +1,333 @@
+import AppKit
+import DeskCore
+import Foundation
+import Observation
+
+/// Owns the device list, reachability checking and SSH launching.
+///
+/// Reachability runs only while at least one devices widget is on the desktop
+/// (`acquire`/`release`), never while the Mac sleeps, and stops at shutdown. Scheduling
+/// decisions are made by the pure `ReachabilityScheduler`; this class only supplies time,
+/// performs the probes and reports results back.
+@MainActor @Observable
+final class DeviceService {
+    private(set) var devices: [Device]
+    private(set) var scheduler = ReachabilityScheduler()
+    /// Devices with an SSH session launched from desk whose process is still running.
+    private(set) var openSessions: Set<UUID> = []
+    /// A short, transient message for the widget (e.g. why SSH could not start).
+    private(set) var notice: String?
+    private(set) var sshClientInstalled: Bool
+
+    @ObservationIgnored private let paths: AppPaths
+    @ObservationIgnored private var users = 0
+    @ObservationIgnored private var isAsleep = false
+    @ObservationIgnored private var shutdownRegistered = false
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var checks: [ReachabilityScheduler.Ticket: Task<Void, Never>] = [:]
+    @ObservationIgnored private var aliasCache: [String: CachedResolution] = [:]
+    @ObservationIgnored private var launched: [LaunchedSession] = []
+    @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var rng = SystemRandomNumberGenerator()
+
+    private struct LaunchedSession {
+        let deviceID: UUID
+        weak var session: TerminalSession?
+    }
+
+    struct CachedResolution: Sendable {
+        let resolution: SSHAliasResolution
+        let resolvedAt: Date
+        let stamp: [Date?]
+    }
+
+    /// Re-run `ssh -G` at most this often for an unchanged config.
+    nonisolated static let aliasCacheLifetime: TimeInterval = 15 * 60
+
+    init(paths: AppPaths) {
+        self.paths = paths
+        let (list, outcome) = JSONStore.load(DeviceList.self, from: paths.devices, backups: paths.backups,
+                                             default: DeviceList.defaults)
+        switch outcome {
+        case .loaded, .missing: break
+        case .recovered(let backup, _):
+            Log.devices.error("devices.json was unusable; defaults loaded, original kept at \(backup?.lastPathComponent ?? "nowhere", privacy: .public)")
+        }
+        devices = list.validated().devices
+        sshClientInstalled = FileManager.default.isExecutableFile(atPath: SSHCommand.executablePath)
+        applyTargets()
+        observeSleepAndWake()
+    }
+
+    // MARK: - Widget lifecycle
+
+    /// Called from a devices widget's `start()`. The first user starts checking.
+    func acquire(services: AppServices) {
+        if !shutdownRegistered {
+            shutdownRegistered = true
+            services.onShutdown { [weak self] in self?.shutdown() }
+        }
+        users += 1
+        if users == 1 { resume(delay: 0) }
+    }
+
+    /// Called from a devices widget's `stop()`. The last user stops all checking.
+    func release() {
+        guard users > 0 else { return }
+        users -= 1
+        if users == 0 { suspend() }
+    }
+
+    func shutdown() {
+        users = 0
+        suspend()
+        for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        workspaceObservers.removeAll()
+    }
+
+    // MARK: - Status
+
+    func presentation(for id: UUID) -> DeviceStatusPresentation {
+        let entry = scheduler.entries[id]
+        return DeviceStatusPresentation(state: entry?.state ?? .pending, isChecking: entry?.isChecking ?? false,
+                                        hasOpenSession: openSessions.contains(id))
+    }
+
+    func lastChecked(_ id: UUID) -> Date? { scheduler.entries[id]?.lastChecked }
+
+    /// Why SSH cannot be started for `device`, or nil if it can.
+    func sshBlockedReason(for device: Device) -> String? {
+        guard sshClientInstalled else { return "OpenSSH client not found at \(SSHCommand.executablePath)." }
+        do throws(SSHCommandError) {
+            _ = try SSHCommand.arguments(for: device)
+            return nil
+        } catch {
+            return error.message
+        }
+    }
+
+    /// "Check now" for one device or all of them. Rate-limited by the scheduler.
+    func refresh(_ id: UUID? = nil) {
+        guard users > 0, !isAsleep else { return }
+        scheduler.requestRefresh(id, now: Date())
+        runDueChecks()
+    }
+
+    // MARK: - Editing
+
+    func device(_ id: UUID) -> Device? { devices.first { $0.id == id } }
+
+    func save(_ device: Device) {
+        notice = nil
+        let device = device.normalized()
+        if let index = devices.firstIndex(where: { $0.id == device.id }) {
+            devices[index] = device
+        } else {
+            devices.append(device)
+        }
+        persist()
+        applyTargets()
+    }
+
+    func delete(_ id: UUID) {
+        devices.removeAll { $0.id == id }
+        persist()
+        applyTargets()
+    }
+
+    private func persist() {
+        do {
+            try JSONStore.save(DeviceList(devices: devices), to: paths.devices)
+        } catch {
+            Log.devices.error("could not save devices: \(error.localizedDescription, privacy: .public)")
+            notice = "Couldn’t save devices."
+        }
+    }
+
+    // MARK: - SSH
+
+    /// Opens an interactive ssh session for the device in a terminal widget. ssh is run
+    /// directly with an argument vector; no shell is involved on this Mac.
+    func connect(_ id: UUID, services: AppServices) {
+        guard let device = device(id) else { return }
+        notice = nil
+        sshClientInstalled = FileManager.default.isExecutableFile(atPath: SSHCommand.executablePath)
+        guard sshClientInstalled else {
+            notice = "OpenSSH client not found at \(SSHCommand.executablePath)."
+            return
+        }
+        let arguments: [String]
+        do throws(SSHCommandError) {
+            arguments = try SSHCommand.arguments(for: device)
+        } catch {
+            notice = error.message
+            return
+        }
+        let session = services.terminals.makeCommandSession(
+            executable: SSHCommand.executablePath, arguments: arguments,
+            kind: .ssh(deviceName: device.name), title: device.name, appearance: TerminalAppearance())
+        guard services.openInTerminal(session) else {
+            notice = "Couldn’t open a terminal for the SSH session."
+            return
+        }
+        // Device ids are not user data; host and user name are never logged.
+        Log.devices.info("ssh session opened for device \(id.uuidString, privacy: .public)")
+        launched.append(LaunchedSession(deviceID: id, session: session))
+        trackSessions()
+    }
+
+    /// Recomputes `openSessions` and re-arms observation of the tracked sessions' state.
+    /// Event-driven via Observation: no polling.
+    private func trackSessions() {
+        launched.removeAll { $0.session?.isRunning != true }
+        let open = Set(launched.map(\.deviceID))
+        if open != openSessions { openSessions = open }
+        guard !launched.isEmpty else { return }
+        let sessions = launched.compactMap(\.session)
+        withObservationTracking {
+            for session in sessions { _ = session.state }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.trackSessions() }
+        }
+    }
+
+    // MARK: - Scheduling
+
+    private func applyTargets() {
+        let targets = devices.map { (id: $0.id, target: ReachabilityTarget(device: $0)) }
+        scheduler.update(targets: targets, now: Date(), rng: &rng)
+        cancelStaleChecks()
+        runDueChecks()
+    }
+
+    private func resume(delay: TimeInterval) {
+        guard users > 0, !isAsleep else { return }
+        scheduler.activate(now: Date(), delay: delay, rng: &rng)
+        runDueChecks()
+    }
+
+    private func suspend() {
+        scheduler.deactivate()
+        cancelStaleChecks()
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func cancelStaleChecks() {
+        for (ticket, task) in checks where !scheduler.isCurrent(ticket) {
+            task.cancel()
+            checks[ticket] = nil
+        }
+    }
+
+    private func runDueChecks() {
+        for ticket in scheduler.takeDueChecks(now: Date()) {
+            start(ticket)
+        }
+        armTimer()
+    }
+
+    private func armTimer() {
+        timer?.invalidate()
+        timer = nil
+        guard let next = scheduler.nextWake() else { return }
+        let interval = max(next.timeIntervalSinceNow, 0.05)
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runDueChecks() }
+        }
+        // Coalescing-friendly: a check a few seconds late costs nothing.
+        timer.tolerance = min(max(interval * 0.1, 0.5), 30)
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func start(_ ticket: ReachabilityScheduler.Ticket) {
+        let cached: CachedResolution? = if case .alias(let alias) = ticket.endpoint { aliasCache[alias] } else { nil }
+        checks[ticket] = Task { [weak self] in
+            let (outcome, resolved) = await Self.performCheck(ticket.endpoint, cached: cached)
+            guard let outcome, !Task.isCancelled else { return }
+            self?.finish(ticket, outcome: outcome, resolved: resolved)
+        }
+    }
+
+    private func finish(_ ticket: ReachabilityScheduler.Ticket, outcome: ProbeOutcome, resolved: CachedResolution?) {
+        checks[ticket] = nil
+        if let resolved, case .alias(let alias) = ticket.endpoint { aliasCache[alias] = resolved }
+        guard scheduler.complete(ticket, outcome: outcome, now: Date(), rng: &rng) else { return }
+        // Device id and outcome category only; never the host name or user.
+        Log.network.debug("reachability \(ticket.deviceID.uuidString, privacy: .public): \(Self.category(of: outcome), privacy: .public)")
+        runDueChecks()
+    }
+
+    private static func category(of outcome: ProbeOutcome) -> String {
+        switch outcome {
+        case .reachable: "reachable"
+        case .unreachable(let reason): "unreachable (\(reason.rawValue))"
+        case .indeterminate: "indeterminate"
+        case .failed: "failed"
+        }
+    }
+
+    /// Resolves (for aliases) and probes. Runs off the main actor.
+    /// Returns nil as outcome when cancelled; returns a fresh cache entry when it ran `ssh -G`.
+    @concurrent
+    nonisolated private static func performCheck(_ endpoint: ProbeEndpoint, cached: CachedResolution?)
+        async -> (ProbeOutcome?, CachedResolution?) {
+        switch endpoint {
+        case .host(let host, let port):
+            return (await TCPProbe.check(host: host, port: port), nil)
+
+        case .alias(let alias):
+            let stamp = SSHAliasResolver.configurationStamp()
+            var fresh: CachedResolution?
+            let resolution: SSHAliasResolution
+            if let cached, cached.stamp == stamp, Date().timeIntervalSince(cached.resolvedAt) < aliasCacheLifetime {
+                resolution = cached.resolution
+            } else {
+                switch await SSHAliasResolver.resolve(alias: alias) {
+                case nil:
+                    return (nil, nil)
+                case .failure(.notInstalled):
+                    return (.failed("OpenSSH client not found."), nil)
+                case .failure(.timedOut):
+                    return (.failed("Reading the SSH configuration timed out."), nil)
+                case .failure:
+                    return (.failed("ssh could not evaluate this alias; check ~/.ssh/config."), nil)
+                case .success(let value):
+                    resolution = value
+                    fresh = CachedResolution(resolution: value, resolvedAt: Date(), stamp: stamp)
+                }
+            }
+            switch resolution {
+            case .indeterminate(let reason):
+                return (.indeterminate(reason), fresh)
+            case .direct(let host, let port):
+                return (await TCPProbe.check(host: host, port: port), fresh)
+            }
+        }
+    }
+
+    // MARK: - Sleep and wake
+
+    private func observeSleepAndWake() {
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil,
+                                                     queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.willSleep() }
+        })
+        workspaceObservers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
+                                                     queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.didWake() }
+        })
+    }
+
+    private func willSleep() {
+        isAsleep = true
+        suspend()
+    }
+
+    private func didWake() {
+        isAsleep = false
+        resume(delay: scheduler.policy.wakeDelay)
+    }
+}

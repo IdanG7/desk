@@ -7,6 +7,7 @@ import Foundation
 final class AppServices {
     let paths: AppPaths
     let terminals: TerminalSessionStore
+    let devices: DeviceService
     /// The layout owner. Set right after construction; widgets may use it to add
     /// widgets or toggle edit mode (e.g. from the command palette).
     weak var widgets: WidgetManager?
@@ -18,6 +19,7 @@ final class AppServices {
     init(paths: AppPaths) {
         self.paths = paths
         self.terminals = TerminalSessionStore()
+        self.devices = DeviceService(paths: paths)
     }
 
     func onShutdown(_ handler: @escaping () -> Void) {
