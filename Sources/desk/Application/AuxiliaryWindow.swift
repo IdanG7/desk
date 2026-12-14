@@ -26,6 +26,7 @@ enum AuxiliaryWindow {
         if let existing = windows[id] {
             window = existing
             window.contentViewController = controller
+            window.setContentSize(size)
         } else {
             window = NSWindow(contentViewController: controller)
             window.styleMask = [.titled, .closable, .miniaturizable]
@@ -40,7 +41,6 @@ enum AuxiliaryWindow {
             }
         }
         window.title = title
-        window.setContentSize(size)
         // desk is an accessory app: without explicit activation the window may open
         // behind the frontmost application.
         NSApp.activate()

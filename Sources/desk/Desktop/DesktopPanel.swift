@@ -11,9 +11,6 @@ final class DesktopPanel: NSPanel {
     static let desktopLevel = NSWindow.Level(
         rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
 
-    /// When false the panel refuses key status (used for purely decorative widgets).
-    var acceptsKeyboardFocus = true
-
     init(contentRect: NSRect, nonactivating: Bool) {
         var style: NSWindow.StyleMask = [.borderless]
         if nonactivating { style.insert(.nonactivatingPanel) }
@@ -42,7 +39,7 @@ final class DesktopPanel: NSPanel {
     }
 
     // Borderless windows refuse key status unless told otherwise.
-    override var canBecomeKey: Bool { acceptsKeyboardFocus }
+    override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
     /// Puts the panel back on the desktop layer. Safe to call at any time.

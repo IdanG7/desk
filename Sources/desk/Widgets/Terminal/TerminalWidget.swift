@@ -36,6 +36,8 @@ final class TerminalWidgetController: WidgetController {
         self.context = context
         config = context.config(or: TerminalWidgetConfig())
         tabs = context.services.terminals.tabs(for: context.instanceID)
+        // Two steps on purpose: the real actions capture `self`, which is not allowed
+        // until every stored property (including `contentView`) is initialised.
         let host = FirstMouseHostingView.fixed(TerminalWidgetView(tabs: tabs, actions: TerminalWidgetActions()))
         contentView = host
         host.rootView = TerminalWidgetView(tabs: tabs, actions: TerminalWidgetActions(
