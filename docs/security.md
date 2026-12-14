@@ -1,0 +1,86 @@
+# Security
+
+desk is local-first and single-user. It runs unsandboxed as you, is ad-hoc signed, has no
+telemetry, opens no listening sockets, and makes no network connections except the TCP
+reachability checks and `ssh` sessions for devices you configured.
+
+## What is stored
+
+`~/Library/Application Support/desk/` holds layouts, settings, device definitions and scratchpad
+text. Files are created with default permissions (0644) and rely on `~/Library` being private.
+**Never stored:** passwords, passphrases, private keys or their contents. A device may reference an
+identity file by path; desk never opens it.
+
+## SSH
+
+- The system client `/usr/bin/ssh` is executed directly from an argument vector. No local shell is
+  involved, and no command string is ever built for local execution.
+- Arguments: `[-p port] [-l user] [-i /absolute/identity] [-t] -- destination [remote command]`.
+  With an `~/.ssh/config` alias: `[-t] -- alias [remote command]`, and your config decides the rest.
+  `--` always precedes the destination, so a value can never be parsed as an option.
+- Never passed: `-o` anything, `StrictHostKeyChecking`, `UserKnownHostsFile`, `BatchMode`,
+  `IdentitiesOnly`. Host-key verification, known_hosts, the agent, ProxyJump and prompts behave
+  exactly as in your normal terminal; unknown host keys are never accepted automatically.
+- Host, user, port, alias and identity path are validated (rejected, not sanitised) by
+  `DeviceValidator` in the editor **and again on every connect and probe**, because the JSON on
+  disk is treated as untrusted. A crafted `devices.json` with a host such as
+  `-oProxyCommand=…` produces no process (verified end to end).
+- **Remote directory.** When set on a POSIX-labelled device, desk passes the remote command
+  `cd '<dir>' && exec "${SHELL:-/bin/sh}" -l`. That string is interpreted by the *remote* login
+  shell. The directory is single-quoted and, because fish and csh do not follow POSIX quoting,
+  paths containing quotes, backslashes or `$ ` ! ; & | < > ( ) { } * ? #` are refused. It requires a
+  POSIX-compatible login shell on the remote side (it fails harmlessly under csh/tcsh).
+
+## Reachability checks
+
+A check is a TCP connect to the SSH port that is closed as soon as the handshake completes. No data
+is sent and no authentication is attempted. Alias-only devices are resolved with
+`ssh -G -- <alias>` (no network I/O by ssh itself, 3 s timeout, output capped); note that this
+evaluates your own ssh config, including any `Match exec` lines. The resolved host is validated
+before it is probed. Each check leaves a "connection closed before authentication" line in the
+remote sshd log, once per interval (default 60 s, with backoff while unreachable). If the server
+runs fail2ban or sshguard in an aggressive mode, lengthen the interval or disable checks for that
+device.
+
+## Terminal
+
+Programs running in a terminal — including on a remote host over SSH — can send escape sequences.
+desk's position on the sensitive ones:
+
+| Capability | Status |
+|------------|--------|
+| Read the Mac clipboard (OSC 52 query, kitty clipboard) | **Denied** (verified: query returns nothing) |
+| Write the Mac clipboard (OSC 52, kitty clipboard) | **Denied** |
+| Screen read-back via checksums (DECRQCRA) | Disabled |
+| Set the tab title | Allowed, length-capped; SSH tabs always start with the device name |
+| Open links | Only on ⌘-click |
+| Notifications, title reporting, working-directory reports | Ignored |
+
+⌘C / ⌘V are your own actions and work normally. SwiftTerm's paste guard remains in effect.
+
+Child processes get desk's environment minus parent-terminal and desk-internal variables. Signal
+dispositions are default in children. The instance lock and the `ssh -G` pipe are close-on-exec;
+SwiftTerm's `forkpty`/`exec` does not close other inherited descriptors, so anything desk opens in
+future must also be opened close-on-exec.
+
+## Command palette
+
+Commands are typed registry entries executed by id, never text evaluated as a command. The command
+model distinguishes shell-executing commands; none exist today, and that kind always requires an
+explicit confirmation showing the exact command line.
+
+## Permissions
+
+desk requests no Accessibility, Input Monitoring, Screen Recording or Full Disk Access. The global
+shortcut uses the system hot-key service. macOS may ask for **Local Network** access the first time
+a device on your LAN is checked or connected to; declining only disables those checks.
+
+## Dependencies
+
+SwiftTerm 1.99.6, pinned by exact version and revision in `Package.resolved`. Its transitive
+packages (swift-png, swift-argument-parser) are not linked into desk on macOS. SwiftTerm has a
+build-tool plugin that runs at build time.
+
+## Reviews
+
+`docs/engineering/reviews/` — independent reviews and what was done about each finding.
