@@ -6,5 +6,6 @@ enum WidgetCatalog {
         registry.register(ClockWidgetController.descriptor)
         registry.register(ScratchpadWidgetController.descriptor)
         registry.register(SystemMonitorWidgetController.descriptor)
+        registry.register(LauncherWidgetController.descriptor)
     }
 }

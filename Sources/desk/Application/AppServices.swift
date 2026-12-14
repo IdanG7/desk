@@ -7,6 +7,10 @@ import Foundation
 final class AppServices {
     let paths: AppPaths
     let terminals: TerminalSessionStore
+    /// Installed applications (standard locations), for the command palette.
+    let applications: ApplicationCatalog
+    /// Command palette registry and global shortcut. Add commands with `commands.addProvider`.
+    let commands: CommandCenter
     /// The layout owner. Set right after construction; widgets may use it to add
     /// widgets or toggle edit mode (e.g. from the command palette).
     weak var widgets: WidgetManager?
@@ -18,6 +22,11 @@ final class AppServices {
     init(paths: AppPaths) {
         self.paths = paths
         self.terminals = TerminalSessionStore()
+        let applications = ApplicationCatalog()
+        self.applications = applications
+        self.commands = CommandCenter(paths: paths, applications: applications)
+        commands.installBuiltInProviders(services: self)
+        onShutdown { [commands] in commands.stop() }
     }
 
     func onShutdown(_ handler: @escaping () -> Void) {
