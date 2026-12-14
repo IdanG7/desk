@@ -1,11 +1,13 @@
 import AppKit
 import DeskCore
+import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let options: LaunchOptions
     private let instanceLock = InstanceLock()
     private var services: AppServices?
+    private var settings: SettingsStore?
     private var engine: DesktopEngine?
     private var manager: WidgetManager?
     private var statusItem: StatusItemController?
@@ -28,8 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         installSignalHandlers()
 
+        let settings = SettingsStore(paths: paths)
+        self.settings = settings
         let services = AppServices(paths: paths)
-        let engine = DesktopEngine(nonactivatingPanels: options.nonactivatingPanels)
+        let engine = DesktopEngine(
+            nonactivatingPanels: options.nonactivatingPanels || settings.settings.nonactivatingPanels)
         let registry = WidgetRegistry()
         WidgetCatalog.registerAll(in: registry)
         let manager = WidgetManager(registry: registry, engine: engine, services: services)
@@ -38,9 +43,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.engine = engine
         self.manager = manager
 
+        services.openSettings = { [weak self] in self?.showSettings() }
+        services.commands.hideDesk = { [weak engine] in engine?.setHidden(true) }
+
         engine.start()
         manager.load()
-        statusItem = StatusItemController(engine: engine, manager: manager)
+        statusItem = StatusItemController(engine: engine, manager: manager, services: services)
+        if !options.disableGlobalHotKey, !applyPaletteShortcut() {
+            Log.lifecycle.notice("command palette shortcut could not be registered")
+        }
         Log.lifecycle.notice("desk launched")
 
         runDiagnosticsIfRequested()
@@ -72,6 +83,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openSettings(_ sender: Any?) {
         services?.openSettings?()
+    }
+
+    /// Registers, changes or removes the palette's global shortcut to match settings.
+    /// Returns false when the system refused the combination.
+    @discardableResult
+    private func applyPaletteShortcut() -> Bool {
+        guard let services, let settings else { return false }
+        guard settings.settings.paletteShortcutEnabled else {
+            services.commands.stop()
+            return true
+        }
+        return services.commands.start(hotKey: settings.settings.paletteHotKey)
+    }
+
+    private func showSettings() {
+        guard let services, let settings else { return }
+        let palette = PaletteSettingsSection(
+            store: settings,
+            apply: { [weak self] in self?.applyPaletteShortcut() ?? false },
+            showPalette: { [weak services] in services?.commands.showPalette() })
+        AuxiliaryWindow.show(id: "settings", title: "desk Settings", size: CGSize(width: 520, height: 640)) {
+            SettingsView(store: settings, dataDirectory: services.paths.root, paletteSection: AnyView(palette))
+        }
     }
 
     // MARK: - Private

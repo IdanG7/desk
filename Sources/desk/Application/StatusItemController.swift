@@ -7,11 +7,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let item: NSStatusItem
     private let engine: DesktopEngine
     private let manager: WidgetManager
+    private let services: AppServices
     private let menu = NSMenu()
 
-    init(engine: DesktopEngine, manager: WidgetManager) {
+    init(engine: DesktopEngine, manager: WidgetManager, services: AppServices) {
         self.engine = engine
         self.manager = manager
+        self.services = services
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
@@ -29,6 +31,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         add(engine.isHidden ? "Show desk" : "Hide desk", #selector(toggleVisibility))
+        add("Command Palette…", #selector(showPalette))
         menu.addItem(.separator())
         add(manager.isEditing ? "Done Editing Layout" : "Edit Layout", #selector(toggleEditing))
 
@@ -69,6 +72,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if engine.isHidden { engine.setHidden(false) }
         manager.addWidget(typeID: typeID)
     }
+
+    @objc private func showPalette() { services.commands.showPalette() }
 
     @objc private func reload() { engine.reassert(reason: "user request") }
 

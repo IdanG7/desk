@@ -10,6 +10,8 @@ struct LaunchOptions {
     var diagnosticsFile: URL?
     /// Terminate after writing the diagnostics snapshot.
     var exitAfterDiagnostics = false
+    /// Do not register the global palette shortcut (automated runs).
+    var disableGlobalHotKey = false
     /// Diagnostic: render each widget's view hierarchy to a PNG in this directory.
     /// Uses in-process drawing, so it needs no Screen Recording permission (and
     /// therefore does not show window-server effects such as background blur).
@@ -33,6 +35,8 @@ struct LaunchOptions {
                 }
             case "--selftest-terminal-input":
                 selfTestTerminalInput = iterator.next()
+            case "--no-hotkey":
+                disableGlobalHotKey = true
             case "--exit-after-diagnostics":
                 exitAfterDiagnostics = true
             default:
