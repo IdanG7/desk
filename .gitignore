@@ -1,0 +1,30 @@
+# SwiftPM
+.build/
+.swiftpm/
+*.xcodeproj
+xcuserdata/
+DerivedData/
+
+# Generated app bundles and packaging output
+build/
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Local agent state
+.claude/worktrees/
+.claude/settings.local.json
+repomix-output.*
+
+# Never commit credentials
+.env
+.env.*
+!.env.example
+*.pem
+id_rsa*
+id_ed25519*
