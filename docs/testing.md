@@ -2,7 +2,7 @@
 
 ## Automated
 
-`scripts/test.sh` — 172 Swift Testing cases in `Tests/DeskCoreTests` (all passing, 2026-12-14).
+`scripts/test.sh` — 174 Swift Testing cases in `Tests/DeskCoreTests` (all passing, 2026-12-14).
 They cover DeskCore only: layout persistence and recovery, grid/placement/frame-edit geometry,
 shell launch environment, clock scheduling, scratchpad storage, system-metric arithmetic, command
 matching and hot-key modelling, launcher config, device validation, SSH argument construction,
@@ -27,6 +27,9 @@ the scripted checks below.
 | All six widget types instantiate | diagnostics snapshot + in-process PNG render | Passed |
 | System monitor values vs `vm_stat`, `pmset`, `df`, `uptime` | throwaway probe by the implementing agent | Passed (see P4-W2 notes) |
 | TCP probe: refused / reachable / no route / timeout / cancel, no fd leak | localhost + TEST-NET probes by the implementing agent | Passed |
+| Terminal program cannot read the clipboard (OSC 52 query) | typed `printf '\e]52;c;?\a'; read` in the shell | Passed (empty reply) |
+| SSH button launches `/usr/bin/ssh` as a tab | `--selftest-connect-device` against 127.0.0.1:1 | Passed (ssh ran, exited 255, tab kept) |
+| Hostile host in `devices.json` (`-oProxyCommand=…`) | same hook | Passed (no process started) |
 | Idle cost, release build, 30 s, desk on a non-visible Space | `ps`, `top` | ≈0–0.4 % CPU, 35 MB footprint (98 MB RSS) |
 
 The idle figure was taken while desk's Space was not visible; repeat it with the desktop showing.

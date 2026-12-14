@@ -21,8 +21,10 @@ Testing (`import Testing`).
 
 - `Sources/DeskCore` — logic with no UI: models, persistence, validation, geometry, state machines.
   Everything here must be unit-testable. No AppKit views, no SwiftTerm.
-- `Sources/desk` — the app: `Application/` (lifecycle, menus), `Desktop/` (panel + engine),
-  later `Widgets/`, `Services/`.
+- `Sources/desk` — the app: `Application/` (lifecycle, menus, shared services), `Desktop/`
+  (panel + engine), `Widgets/Core` (registry, manager, edit mode), `Widgets/<Name>` (one folder per
+  widget), `Services/` (terminal sessions, devices, metrics, app catalogue), `Commands/` (palette),
+  `Settings/`.
 - `Tests/DeskCoreTests` — Swift Testing suites.
 - `Support/Info.plist` — bundle metadata. `scripts/` — the only supported build path.
 - `docs/` — architecture, ADRs (`docs/decisions`), testing matrix, limitations, engineering state
@@ -38,6 +40,13 @@ Testing (`import Testing`).
 - No fake data in production code. If a value is unavailable, show it as unavailable.
 - Never log terminal input/scrollback, scratchpad text, passwords or key material.
 - SSH is launched with an argument vector, never a shell string. Do not disable host-key checking.
+  Device data on disk is untrusted: validate at use, not only in the editor.
+- Terminal views keep `TerminalDelegateGuard` as their delegate (denies clipboard access by
+  terminal programs). Do not replace it or re-enable OSC 52.
+- Terminal children are started with forkpty + exec and inherit open descriptors: open files and
+  pipes close-on-exec. Never set a signal to `SIG_IGN` in the app (inherited across exec).
+- Automated runs use `--no-hotkey` and `open --env DESK_DATA_DIR=<scratch>`; never the real data
+  directory.
 - Swift 6 strict concurrency: UI state on `@MainActor`; do not silence diagnostics with
   `@unchecked Sendable` / `nonisolated(unsafe)` without a written reason.
 - Do not mark GUI behaviour as verified unless it was observed. `docs/testing.md` records

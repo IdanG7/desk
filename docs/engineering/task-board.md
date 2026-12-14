@@ -1,26 +1,45 @@
 # Task board
 
 Status values: `todo` · `active` · `done` · `blocked`.
-Agent/model columns record what actually ran, not what was planned.
+Agent/model columns record what actually ran. "Lead" is the orchestrating session (Claude Fable 5.2).
+Subagent commit trailers name the model that wrote the code.
 
-## Milestone: Phase 0 (feasibility) + Phase 1 (desktop engine)
+## Current milestone: Phase 6 — stabilisation (blocked on manual validation)
 
-Dependency graph:
+| ID    | Objective | Owner | Status |
+|-------|-----------|-------|--------|
+| P6-M1 | Run the manual matrix in `docs/testing.md` and record results | User | todo |
+| P6-F1 | Fix failures from P6-M1; decide activating vs non-activating panels (ADR 0001) | Lead + platform agent | blocked on P6-M1 |
+| P6-T1 | Move drag pipeline / default layout / tab logic into DeskCore and test them | implementation agent | todo |
+| P6-D1 | Multi-display: per-display placement UI, hot-plug tests | platform + implementation | todo |
+| P6-P1 | Measure idle CPU/memory with the desktop visible | Lead | todo |
 
-```
-P0-R1 (platform research) ─┐
-                           ├─> P0-A1 (consolidate + ADRs) ─> P1-I1 (desktop host) ─> P1-Q1 (independent review)
-P0-R2 (toolchain research) ┘                                      │                        │
-                                                                  └─> P1-I2 (scripts) ─────┴─> P1-M1 (manual validation, user)
-```
+## Completed
 
-| ID    | Objective                                             | Agent role                 | Model / effort  | Depends on   | Status |
-|-------|-------------------------------------------------------|----------------------------|-----------------|--------------|--------|
-| P0-E1 | Inspect directory, git state, toolchain, SDKs         | Lead Orchestrator          | fable (session) | —            | done   |
-| P0-R1 | Desktop-layer window behaviour: level, focus, Spaces  | macOS Platform Research    | opus / high     | —            | active |
-| P0-R2 | SwiftPM-only build, test, bundle, sign, launch recipe | Toolchain & Packaging      | sonnet / medium | —            | active |
-| P0-A1 | Consolidate research, select architecture, write ADRs | Lead Orchestrator          | fable (session) | P0-R1, P0-R2 | todo   |
-| P1-I1 | Minimal desktop host app (window, focus, quit)        | —                          | —               | P0-A1        | todo   |
-| P1-I2 | build / run / package / clean scripts                 | —                          | —               | P0-R2        | todo   |
-| P1-Q1 | Independent review of the desktop engine              | Independent QA & Review    | —               | P1-I1        | todo   |
-| P1-M1 | Manual desktop integration test matrix                | User                       | —               | P1-I1, P1-I2 | todo   |
+| ID    | Objective | Agent role | Model / effort | Result |
+|-------|-----------|------------|----------------|--------|
+| P0-E1 | Inspect directory, git, toolchain, SDKs | Lead | fable | done |
+| P0-R1 | Desktop-layer window research | macOS Platform Research | opus / high | done — `research/P0-R1-desktop-window.md` |
+| P0-R2 | SwiftPM-only build/test/bundle/sign recipe | Toolchain & Packaging | sonnet / medium | done — `research/P0-R2-toolchain-packaging.md` |
+| P0-A1 | Consolidate research, choose architecture, ADRs 0001/0002 | Lead | fable | done |
+| P1-I1 | Desktop host app, scripts | Lead | fable | done (commit 04a9f53) |
+| P1-Q1 | Independent review of the desktop engine | Independent QA & Review | opus / high | done — `reviews/P1-Q1-desktop-engine.md`, findings fixed |
+| P2-I1 | Terminal: SwiftTerm, sessions, tabs | Lead | fable | done |
+| P3-I1 | Widget engine: registry, edit mode, persistence | Lead | fable | done |
+| P4-W1 | Clock + scratchpad | Swift Implementation | sonnet / medium | done, merged |
+| P4-W2 | System monitor | Swift Implementation | opus / medium | done, merged |
+| P4-W3 | Devices, SSH, reachability | Networking & SSH | opus / high | done, merged |
+| P4-W4 | Launcher + command palette + hot key | Swift Implementation | opus / medium | done, merged |
+| P5-I1 | Settings, login item, desktop integration info, icon | Lead | fable | done |
+| P4-Q2 | Correctness review of integrated build | Independent Code Review | opus / high | done — `reviews/P4-reviews.md`, High/Medium fixed |
+| P4-S1 | Security review | Security | opus / high | done — `reviews/P4-reviews.md`, High/Medium fixed |
+
+Not instantiated: a separate Architecture agent (the lead made the architecture decisions from the
+research), UI/UX, Performance and Documentation agents (work done by the lead or folded into the
+implementation briefs).
+
+## Notes for the next session
+
+- Agent worktrees and their merged branches remain under `.claude/worktrees/` (ignored by git);
+  they can be removed with `git worktree remove --force <path>` and `git branch -d <branch>`.
+- desk has never been started against the real data directory. `scripts/run.sh` does that.
