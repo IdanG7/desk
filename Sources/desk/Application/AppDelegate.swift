@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        settings?.flush()
         manager?.shutdown()
         services?.shutdown()
         engine?.stop()

@@ -34,7 +34,9 @@ final class MediaWidgetController: NSObject, WidgetController, WKNavigationDeleg
     private var playerView: AVPlayerView?
     private var started = false
     private var loadedPlayerURL: URL?
+    private var urlObservation: NSKeyValueObservation?
     /// Origin given to the local page that frames YouTube's player (desk's bundle id).
+    private static let dataStoreID = UUID(uuidString: "6D656469-6100-4000-8000-6465736B0001")!
     private static let frameOrigin = URL(string: "https://local.desk/")!
     private var isHovering = false
     private var bar: NSView!
@@ -95,7 +97,8 @@ final class MediaWidgetController: NSObject, WidgetController, WKNavigationDeleg
     private func showWeb(_ url: URL) {
         clearStage()
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        // Its own cookie jar: pages opened here never see the chat widget's sign-ins.
+        configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.dataStoreID)
         configuration.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.isElementFullscreenEnabled = true
@@ -108,6 +111,10 @@ final class MediaWidgetController: NSObject, WidgetController, WKNavigationDeleg
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
         webView = view
+        // In-page navigation (YouTube, Twitch) changes `url` without a page load.
+        urlObservation = view.observe(\.url, options: [.new]) { [weak self] view, _ in
+            MainActor.assumeIsolated { self?.follow(view) }
+        }
         install(view)
         let playerURL = MediaLocation.playerURL(for: url)
         loadedPlayerURL = playerURL
@@ -154,6 +161,7 @@ final class MediaWidgetController: NSObject, WidgetController, WKNavigationDeleg
     }
 
     private func clearStage() {
+        urlObservation = nil
         webView?.stopLoading()
         webView?.navigationDelegate = nil
         webView?.uiDelegate = nil
@@ -220,7 +228,11 @@ final class MediaWidgetController: NSObject, WidgetController, WKNavigationDeleg
         config.fillVideo.toggle()
         context.updateConfig(config)
         updateFillButton()
-        if webView != nil { open(config.location, remember: false) }
+        // The YouTube player already fills the widget; reloading would only restart it.
+        if webView != nil, case .web(let url)? = MediaLocation.resolve(config.location),
+           MediaLocation.playerURL(for: url) == url {
+            open(config.location, remember: false)
+        }
     }
 
     @objc private func chooseFile() {
@@ -335,15 +347,20 @@ final class MediaWidgetController: NSObject, WidgetController, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // Follow the page (next episode, redirects) so a restart reopens where it was.
-        guard let url = webView.url, url.scheme == "https", url != loadedPlayerURL, url.host != Self.frameOrigin.host,
+        follow(webView)
+    }
+
+    /// Follow the page within the site the user opened (next episode, redirects) so a
+    /// restart reopens where it was. A page cannot make another site the saved address.
+    private func follow(_ view: WKWebView) {
+        guard view === webView, let url = view.url, url.scheme == "https", url != loadedPlayerURL,
+              url.host != Self.frameOrigin.host,
+              case .web(let opened)? = MediaLocation.resolve(config.location), opened.host == url.host,
               config.location != url.absoluteString else { return }
         loadedPlayerURL = url
         config.location = url.absoluteString
         context.updateConfig(config)
-        if container.window?.firstResponder !== addressField.currentEditor() {
-            addressField.stringValue = url.absoluteString
-        }
+        if addressField.currentEditor() == nil { addressField.stringValue = url.absoluteString }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

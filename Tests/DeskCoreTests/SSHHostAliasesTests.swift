@@ -51,4 +51,19 @@ import Testing
         #expect(SSHHostAliases.addingInclude(to: "  include DESK_HOSTS  \n") == nil)
         #expect(SSHHostAliases.addingInclude(to: "") != nil)
     }
+
+    @Test func namesAlreadyInTheUsersConfigAreNeverReused() {
+        let config = "Host prod bastion *.internal\n  HostName x\nhost=Pi\nHost \"quoted\"\n# Host commented\n"
+        let reserved = SSHHostAliases.definedHosts(in: config)
+        #expect(reserved == ["prod", "bastion", "pi", "quoted"])
+        let entries = SSHHostAliases.entries(for: [Device(name: "Prod", host: "10.0.0.9"), Device(name: "pi", host: "10.0.0.2")],
+                                             reserved: reserved, homeDirectory: home)
+        #expect(entries.map(\.alias) == ["prod-2", "pi-2"])
+    }
+
+    @Test func identityPathsThatWouldBreakQuotingAreLeftOut() {
+        let device = Device(name: "a", host: "h.example", identityFile: "/keys/odd\\")
+        let text = SSHHostAliases.render(SSHHostAliases.entries(for: [device], homeDirectory: home), homeDirectory: home)
+        #expect(!text.contains("IdentityFile"))
+    }
 }

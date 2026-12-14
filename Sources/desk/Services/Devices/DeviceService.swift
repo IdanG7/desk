@@ -163,38 +163,47 @@ final class DeviceService {
         guard let directory = Self.sshDirectory else { return }
         let fm = FileManager.default
         let hostsFile = directory.appendingPathComponent(SSHHostAliases.fileName)
-        let entries = SSHHostAliases.entries(for: devices)
-        guard !entries.isEmpty || fm.fileExists(atPath: hostsFile.path) else { return }
+        let hostsExisted = fm.fileExists(atPath: hostsFile.path)
         do {
-            try fm.createDirectory(at: directory, withIntermediateDirectories: true,
-                                   attributes: [.posixPermissions: 0o700])
-            let rendered = SSHHostAliases.render(entries)
-            if (try? String(contentsOf: hostsFile, encoding: .utf8)) != rendered {
-                try Self.writePrivate(rendered, to: hostsFile)
-            }
-            let config = directory.appendingPathComponent("config")
+            // A dotfiles-managed config is usually a symlink: edit what it points at.
+            let config = directory.appendingPathComponent("config").resolvingSymlinksInPath()
             var existing = ""
             if fm.fileExists(atPath: config.path) {
                 // An unreadable config is left alone rather than replaced.
                 existing = try String(contentsOf: config, encoding: .utf8)
             }
-            if let updated = SSHHostAliases.addingInclude(to: existing) {
-                let backup = directory.appendingPathComponent("config.before-desk")
-                if !existing.isEmpty, !fm.fileExists(atPath: backup.path) {
-                    try fm.copyItem(at: config, to: backup)
-                }
-                try Self.writePrivate(updated, to: config)
-                Log.devices.notice("added the desk_hosts include to the ssh config")
+            let entries = SSHHostAliases.entries(for: devices, reserved: SSHHostAliases.definedHosts(in: existing))
+            guard !entries.isEmpty || hostsExisted else { return }
+
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true,
+                                   attributes: [.posixPermissions: 0o700])
+            let rendered = SSHHostAliases.render(entries)
+            if (try? String(contentsOf: hostsFile, encoding: .utf8)) != rendered {
+                try Self.writePrivate(rendered, to: hostsFile, mode: 0o600)
             }
+            guard let updated = SSHHostAliases.addingInclude(to: existing) else { return }
+            // desk adds the include once, when it first creates desk_hosts. If that file
+            // was already there and the line is gone, the user removed it: respect that.
+            guard !hostsExisted else {
+                Log.devices.notice("ssh config has no desk_hosts include; leaving it that way")
+                return
+            }
+            let backup = directory.appendingPathComponent("config.before-desk")
+            if !existing.isEmpty, !fm.fileExists(atPath: backup.path) {
+                try Self.writePrivate(existing, to: backup, mode: 0o600)
+            }
+            let mode = (try? fm.attributesOfItem(atPath: config.path))?[.posixPermissions] as? Int ?? 0o600
+            try Self.writePrivate(updated, to: config, mode: mode)
+            Log.devices.notice("added the desk_hosts include to the ssh config")
         } catch {
             Log.devices.error("could not publish ssh aliases: \(error.localizedDescription, privacy: .public)")
             notice = "Couldn’t update SSH aliases."
         }
     }
 
-    private static func writePrivate(_ text: String, to url: URL) throws {
+    private static func writePrivate(_ text: String, to url: URL, mode: Int) throws {
         try Data(text.utf8).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
     }
 
     // MARK: - SSH

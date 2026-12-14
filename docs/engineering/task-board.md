@@ -33,6 +33,9 @@ Subagent commit trailers name the model that wrote the code.
 | P5-I1 | Settings, login item, desktop integration info, icon | Lead | fable | done |
 | P4-Q2 | Correctness review of integrated build | Independent Code Review | opus / high | done — `reviews/P4-reviews.md`, High/Medium fixed |
 | P6-V1 | On-screen validation with synthetic input; four defects fixed | Lead | fable | done — `docs/testing.md` |
+| P7-I1 | SSH aliases, AI Chat, Spotify, Media Player, themes | Lead | fable | done |
+| P7-S1 | Security review of P7 code | Security | opus | done — `reviews/P7-reviews.md`, findings fixed |
+| P7-Q1 | Correctness review of P7 code | Independent Code Review | opus | done — `reviews/P7-reviews.md`, one Low left open |
 | P4-S1 | Security review | Security | opus / high | done — `reviews/P4-reviews.md`, High/Medium fixed |
 
 Not instantiated: a separate Architecture agent (the lead made the architecture decisions from the

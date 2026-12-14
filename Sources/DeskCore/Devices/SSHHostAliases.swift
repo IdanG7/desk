@@ -33,8 +33,13 @@ public enum SSHHostAliases {
     /// Devices that get an alias: a host is set, the device does not already point at an
     /// alias from the user's own config, and nothing about it fails validation.
     /// Names are made unique in list order ("pi", "pi-2", …).
-    public static func entries(for devices: [Device], homeDirectory: String = NSHomeDirectory()) -> [Entry] {
-        var used: Set<String> = []
+    ///
+    /// `reserved` are names the user's own configuration already defines. They are never
+    /// reused: desk's file is included first, so a clash would silently redirect the
+    /// user's existing `ssh <name>` to a different machine.
+    public static func entries(for devices: [Device], reserved: Set<String> = [],
+                               homeDirectory: String = NSHomeDirectory()) -> [Entry] {
+        var used = reserved
         var result: [Entry] = []
         for device in devices {
             guard !device.host.isEmpty, (device.sshAlias ?? "").isEmpty else { continue }
@@ -63,11 +68,28 @@ public enum SSHHostAliases {
             text += "    Port \(device.port)\n"
             if let identity = device.identityFile, !identity.isEmpty,
                case .success(let path) = DeviceValidator.expandIdentityPath(identity, homeDirectory: homeDirectory),
-               !path.contains("\""), !path.contains("\n") {
+               !path.contains(where: { $0 == "\"" || $0 == "\\" || $0.isNewline }) {
                 text += "    IdentityFile \"\(path)\"\n"
             }
         }
         return text
+    }
+
+    /// Literal host names defined by `Host` lines in an ssh config (lowercased; patterns
+    /// with `*`, `?` or `!` are ignored). Files it includes are not followed.
+    public static func definedHosts(in config: String) -> Set<String> {
+        var names: Set<String> = []
+        for line in config.split(whereSeparator: \.isNewline) {
+            var tokens = line.replacingOccurrences(of: "=", with: " ")
+                .split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+            guard let keyword = tokens.first, keyword.lowercased() == "host" else { continue }
+            tokens.removeFirst()
+            for token in tokens {
+                let name = token.trimmingCharacters(in: CharacterSet(charactersIn: "\"")).lowercased()
+                if !name.isEmpty, !name.contains(where: { "*?!".contains($0) }) { names.insert(name) }
+            }
+        }
+        return names
     }
 
     /// `config` with the include line added at the top (an `Include` only applies to every

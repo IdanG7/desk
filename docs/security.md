@@ -96,24 +96,30 @@ Saving a device with a host publishes a `Host` alias so `ssh <alias>` works outs
   affects host-key checking, no passwords, no key material.
 - Alias names are derived from the device name and restricted to `[a-z0-9-]`; devices
   that fail validation, or that already use an alias from the user's config, get none.
+  A name already defined by a `Host` line in `~/.ssh/config` is never reused (a numeric
+  suffix is added). Hosts defined in files that config includes are not detected.
+- A symlinked config is edited at its target and keeps its mode. If the `Include` line is
+  later removed by the user, desk does not add it back.
 - Runs with `DESK_DATA_DIR` set never touch `~/.ssh` (`DESK_SSH_DIR` redirects it).
 
 ## Web chat widget
 
 The AI Chat widget shows claude.ai or chatgpt.com in a `WKWebView`. It is remote web
-content, the only place desk renders any.
+content (the Media Player widget is the other place desk renders any).
 
 - No script bridge: desk injects no scripts and exposes no message handlers.
-- Top-level navigation is limited to the provider's domains and common sign-in hosts
-  (`WebChatPolicy`, unit tested). Other https links open in the default browser; non-web
-  schemes are refused.
+- Top-level navigation is limited to the provider's own domains and an exact list of
+  sign-in hosts (`WebChatPolicy`, unit tested) — not whole domains such as google.com,
+  which also host user-written pages. Other https links open in the default browser only
+  when the user clicked them; non-web schemes are refused.
+- The title shows the real host whenever the page is not on the provider's own domain.
 - Camera and microphone requests are denied. File attachment uses the system open panel.
 - Cookies are in desk's own WebKit data store (`~/Library/WebKit/local.desk`), not Safari's.
   desk never reads them.
 - The user agent carries a Safari version token, because the sites refuse sign-in to
   embedded views.
-- Sign-in pop-ups open as separate desk windows using the configuration WebKit supplies,
-  under the same navigation policy.
+- Sign-in pop-ups open as separate desk windows (at most two, size-limited, titled with
+  their host) and only for https addresses the policy allows; blank pop-ups are refused.
 
 ## Spotify widget
 
@@ -134,3 +140,5 @@ rules as the chat widget apply with these differences:
 - YouTube links load YouTube's embedded player inside a one-line local page whose origin
   is `https://local.desk/`; the video id is validated to `[A-Za-z0-9_-]` before use.
 - Local files are played by AVFoundation; only the path is stored.
+- It has its own WebKit data store, separate from the chat widget's, and only follows
+  navigation within the site the user opened when remembering where it was.

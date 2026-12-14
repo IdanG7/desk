@@ -4,13 +4,13 @@ import Testing
 
 @Suite struct SpotifyPlaybackTests {
     @Test func parsesAPlayingTrack() {
-        let p = SpotifyPlayback.parse("playing\nSong\nArtist\nAlbum\nhttps://i.scdn.co/image/abc\n")
+        let p = SpotifyPlayback.parse("playing\u{1E}Song\u{1E}Artist\u{1E}Album\u{1E}https://i.scdn.co/image/abc\n")
         #expect(p == SpotifyPlayback(isPlaying: true, title: "Song", artist: "Artist", album: "Album",
                                      artworkURL: URL(string: "https://i.scdn.co/image/abc")))
     }
 
     @Test func pausedAndMissingArtwork() {
-        let p = SpotifyPlayback.parse("paused\nSong\nArtist\nAlbum")
+        let p = SpotifyPlayback.parse("paused\u{1E}Song\u{1E}Artist\u{1E}Album")
         #expect(p?.isPlaying == false)
         #expect(p?.artworkURL == nil)
     }
@@ -18,7 +18,14 @@ import Testing
     @Test func noTrackIsNil() {
         #expect(SpotifyPlayback.parse("stopped") == nil)
         #expect(SpotifyPlayback.parse("") == nil)
-        #expect(SpotifyPlayback.parse("paused\n\n\n\n") == nil)
+        #expect(SpotifyPlayback.parse("paused\u{1E}\u{1E}\u{1E}\u{1E}") == nil)
+    }
+
+    @Test func newlinesInsideATitleCannotShiftFields() {
+        let p = SpotifyPlayback.parse("playing\u{1E}Line one\nhttps://evil.example/x\u{1E}Artist\u{1E}Album\u{1E}https://i.scdn.co/image/abc")
+        #expect(p?.title == "Line one https://evil.example/x")
+        #expect(p?.artist == "Artist")
+        #expect(p?.artworkURL?.host == "i.scdn.co")
     }
 
     @Test func artworkMustBeHTTPSOnSpotifyCDN() {
@@ -30,6 +37,8 @@ import Testing
     }
 
     @Test func commandsAreFixedScripts() {
-        #expect(SpotifyPlayback.Command.next.script == "tell application id \"com.spotify.client\" to next track")
+        #expect(SpotifyPlayback.Command.next.script.hasSuffix("to next track"))
+        #expect(SpotifyPlayback.Command.allCases.allSatisfy { $0.script.hasPrefix("if application id \"com.spotify.client\" is running then ") })
+        #expect(SpotifyPlayback.queryScript.contains("is not running then return"))
     }
 }

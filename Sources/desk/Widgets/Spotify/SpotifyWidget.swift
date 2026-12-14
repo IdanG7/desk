@@ -37,6 +37,8 @@ final class SpotifyWidgetController: WidgetController {
     private var artworkURL: URL?
     private var artworkTask: Task<Void, Never>?
     private var running = false
+    private var isQuerying = false
+    private var needsAnotherQuery = false
     private(set) lazy var contentView: NSView = FirstMouseHostingView.fixed(SpotifyView(
         model: model,
         send: { [weak self] in self?.send($0) },
@@ -71,15 +73,28 @@ final class SpotifyWidgetController: WidgetController {
         !NSRunningApplication.runningApplications(withBundleIdentifier: SpotifyPlayback.bundleIdentifier).isEmpty
     }
 
+    /// At most one query runs at a time; requests arriving meanwhile collapse into one
+    /// follow-up, so a burst of notifications cannot start a burst of processes.
     private func refresh() {
         guard running else { return }
         guard isSpotifyRunning else {
             model.status = .notRunning
             return
         }
+        guard !isQuerying else {
+            needsAnotherQuery = true
+            return
+        }
+        isQuerying = true
         Task { [weak self] in
             let result = await Self.runAppleScript(SpotifyPlayback.queryScript)
-            self?.apply(result)
+            guard let self else { return }
+            self.isQuerying = false
+            self.apply(result)
+            if self.needsAnotherQuery {
+                self.needsAnotherQuery = false
+                self.refresh()
+            }
         }
     }
 
@@ -102,13 +117,15 @@ final class SpotifyWidgetController: WidgetController {
         guard url != artworkURL else { return }
         artworkURL = url
         artworkTask?.cancel()
-        guard let url else {
-            model.artwork = nil
-            return
-        }
+        model.artwork = nil
+        guard let url else { return }
         artworkTask = Task { [weak self] in
-            guard let (data, _) = try? await URLSession.shared.data(from: url), !Task.isCancelled,
-                  data.count < 5_000_000, let image = NSImage(data: data) else { return }
+            guard let (data, _) = try? await URLSession.shared.data(from: url), !Task.isCancelled else {
+                // Forget the address so the next update tries again.
+                if !Task.isCancelled { self?.artworkURL = nil }
+                return
+            }
+            guard data.count < 5_000_000, let image = NSImage(data: data) else { return }
             self?.model.artwork = image
         }
     }
@@ -126,22 +143,34 @@ final class SpotifyWidgetController: WidgetController {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    /// Runs a constant script with osascript, off the main thread.
+    /// Runs a constant script with osascript, off the main thread. Output is drained
+    /// while the process runs, and a script that hangs (Spotify not answering) is ended
+    /// after a few seconds.
     nonisolated private static func runAppleScript(_ script: String) async -> (status: Int32, output: String, error: String) {
         await withCheckedContinuation { continuation in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", script]
-            let out = Pipe(), err = Pipe()
-            process.standardOutput = out
-            process.standardError = err
-            process.standardInput = FileHandle.nullDevice
-            process.terminationHandler = { finished in
-                let output = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                let error = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                continuation.resume(returning: (finished.terminationStatus, output, error))
+            DispatchQueue.global(qos: .utility).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                process.arguments = ["-e", script]
+                let out = Pipe(), err = Pipe()
+                process.standardOutput = out
+                process.standardError = err
+                process.standardInput = FileHandle.nullDevice
+                do { try process.run() } catch {
+                    continuation.resume(returning: (-1, "", "\(error)"))
+                    return
+                }
+                let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: watchdog)
+                // stderr is tiny (one error line); stdout is read to the end first.
+                let output = out.fileHandleForReading.readDataToEndOfFile()
+                let error = err.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                watchdog.cancel()
+                continuation.resume(returning: (process.terminationStatus,
+                                                String(data: output.prefix(65_536), encoding: .utf8) ?? "",
+                                                String(data: error.prefix(4_096), encoding: .utf8) ?? ""))
             }
-            do { try process.run() } catch { continuation.resume(returning: (-1, "", "\(error)")) }
         }
     }
 }

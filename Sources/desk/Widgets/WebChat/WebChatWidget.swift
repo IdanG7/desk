@@ -73,7 +73,11 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
         config = new
         webView.pageZoom = new.zoom
         context.updateConfig(new)
-        if providerChanged { goHome() }
+        if providerChanged {
+            popups.forEach { $0.close() }
+            popups.removeAll()
+            goHome()
+        }
     }
 
     @objc private func goHome() {
@@ -141,7 +145,9 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
         case .allow:
             return .allow
         case .openInBrowser:
-            NSWorkspace.shared.open(url)
+            // Only links the user clicked leave for the browser. Script-driven navigations
+            // and redirects are dropped, so a page cannot flood the browser with tabs.
+            if navigationAction.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
             return .cancel
         case .block:
             return .cancel
@@ -149,19 +155,36 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if webView === self.webView { titleLabel.stringValue = config.provider.displayName }
+        showLocation(of: webView)
         Log.lifecycle.notice("web chat loaded \(webView.url?.host ?? "?", privacy: .public)")
     }
 
+    /// Always say where the page really is: the provider's name on its own hosts, the
+    /// actual host anywhere else (sign-in pages), so a look-alike page cannot pose as it.
+    private func showLocation(of view: WKWebView) {
+        let host = view.url?.host ?? ""
+        if view === webView {
+            titleLabel.stringValue = config.provider.isOwnHost(host) || host.isEmpty
+                ? config.provider.displayName : "\(config.provider.displayName) — \(host)"
+        } else if let window = popups.first(where: { $0.contentView === view }) {
+            window.title = host.isEmpty ? "Sign in" : "Sign in — \(host)"
+        }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        showLocation(of: webView)
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        showFailure(error)
+        if webView === self.webView { showFailure(error) }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        showFailure(error)
+        if webView === self.webView { showFailure(error) }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView === self.webView else { return }
         titleLabel.stringValue = "\(config.provider.displayName) — stopped, press reload"
     }
 
@@ -181,16 +204,17 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let url = navigationAction.request.url else { return nil }
-        switch WebChatPolicy.decision(for: url, provider: config.provider) {
-        case .allow:
+        if WebChatPolicy.allowsPopup(to: url, provider: config.provider), popups.count < Self.maximumPopups {
             return openPopup(configuration: configuration, features: windowFeatures)
-        case .openInBrowser:
-            NSWorkspace.shared.open(url)
-            return nil
-        case .block:
-            return nil
         }
+        if WebChatPolicy.decision(for: url, provider: config.provider) == .openInBrowser,
+           navigationAction.navigationType == .linkActivated {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
     }
+
+    private static let maximumPopups = 2
 
     func webViewDidClose(_ webView: WKWebView) {
         guard let index = popups.firstIndex(where: { $0.contentView === webView }) else { return }
@@ -202,13 +226,14 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
     }
 
     private func openPopup(configuration: WKWebViewConfiguration, features: WKWindowFeatures) -> WKWebView {
-        let size = NSSize(width: features.width?.doubleValue ?? 480, height: features.height?.doubleValue ?? 640)
+        let size = NSSize(width: min(max(features.width?.doubleValue ?? 480, 360), 900),
+                          height: min(max(features.height?.doubleValue ?? 640, 400), 900))
         let popupView = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
         popupView.navigationDelegate = self
         popupView.uiDelegate = self
         let window = MenuRoutingWindow(contentRect: NSRect(origin: .zero, size: size),
                                        styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "\(config.provider.displayName) — Sign in"
+        window.title = "Sign in"
         window.isReleasedWhenClosed = false
         window.contentView = popupView
         window.delegate = self

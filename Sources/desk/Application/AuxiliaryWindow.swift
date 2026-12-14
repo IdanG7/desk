@@ -67,7 +67,7 @@ final class MenuRoutingWindow: NSWindow {
         if super.performKeyEquivalent(with: event) { return true }
         // ⌘W is listed twice in the main menu (Close Tab, Close Window); the menu stops
         // at the first, which is disabled outside a terminal.
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
            event.charactersIgnoringModifiers == "w" {
             performClose(nil)
             return true

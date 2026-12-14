@@ -27,6 +27,23 @@ import Testing
         #expect(decide("https://evil.example/?claude.ai") == .openInBrowser)
     }
 
+    @Test func userWritablePagesOnSignInDomainsAreNotTheSite() {
+        #expect(decide("https://docs.google.com/forms/d/x") == .openInBrowser)
+        #expect(decide("https://sites.google.com/view/x") == .openInBrowser)
+        #expect(decide("https://onedrive.live.com/x", .chatGPT) == .openInBrowser)
+        #expect(decide("https://login.live.com/oauth20", .chatGPT) == .allow)
+        #expect(decide("https://appleid.apple.com/auth") == .allow)
+        #expect(decide("https://accounts.google.co.uk/accounts/SetSID") == .allow)
+        #expect(decide("https://accounts.youtube.com/accounts/SetSID") == .allow)
+        #expect(decide("https://xaccounts.google.com.evil.example/") == .openInBrowser)
+    }
+
+    @Test func popupsNeedARealSignInAddress() {
+        #expect(WebChatPolicy.allowsPopup(to: URL(string: "https://accounts.google.com/gsi/select")!, provider: .claude))
+        #expect(!WebChatPolicy.allowsPopup(to: URL(string: "about:blank")!, provider: .claude))
+        #expect(!WebChatPolicy.allowsPopup(to: URL(string: "https://example.com/")!, provider: .claude))
+    }
+
     @Test func nonWebSchemesAreBlocked() {
         #expect(decide("file:///etc/passwd") == .block)
         #expect(decide("javascript:alert(1)") == .block)

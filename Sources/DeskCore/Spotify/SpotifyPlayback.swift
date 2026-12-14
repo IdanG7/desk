@@ -12,17 +12,31 @@ public struct SpotifyPlayback: Equatable, Sendable {
 
     public static let bundleIdentifier = "com.spotify.client"
 
-    /// AppleScript that prints five lines: state, title, artist, album, artwork URL.
+    /// AppleScript that prints state, title, artist, album and artwork URL separated by the
+    /// ASCII record separator (30), which cannot be confused with text inside a title.
     /// A constant: nothing is ever interpolated into it.
     public static let queryScript = """
+        if application id "com.spotify.client" is not running then return "stopped"
         tell application id "com.spotify.client"
             set s to (player state as text)
+            set d to (character id 30)
+            set n to ""
+            set a to ""
+            set al to ""
+            set u to ""
             try
-                set t to current track
-                return s & linefeed & (name of t) & linefeed & (artist of t) & linefeed & (album of t) & linefeed & (artwork url of t)
-            on error
-                return s
+                set n to (name of current track)
             end try
+            try
+                set a to (artist of current track)
+            end try
+            try
+                set al to (album of current track)
+            end try
+            try
+                set u to (artwork url of current track)
+            end try
+            return s & d & n & d & a & d & al & d & u
         end tell
         """
 
@@ -31,13 +45,19 @@ public struct SpotifyPlayback: Equatable, Sendable {
         case next = "next track"
         case previous = "previous track"
 
-        public var script: String { "tell application id \"com.spotify.client\" to \(rawValue)" }
+        /// The running check comes first: a bare `tell` would launch Spotify, including
+        /// straight after the user quit it.
+        public var script: String {
+            "if application id \"com.spotify.client\" is running then tell application id \"com.spotify.client\" to \(rawValue)"
+        }
     }
 
     /// Parses `queryScript` output. Nil when there is no current track.
     public static func parse(_ output: String) -> SpotifyPlayback? {
-        let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = output.split(separator: "\u{1E}", omittingEmptySubsequences: false).map { field in
+            String(String.UnicodeScalarView(field.unicodeScalars.map {
+                CharacterSet.controlCharacters.contains($0) ? " " : $0
+            })).trimmingCharacters(in: .whitespaces)
         }
         guard lines.count >= 4, !lines[1].isEmpty else { return nil }
         return SpotifyPlayback(isPlaying: lines[0] == "playing", title: lines[1], artist: lines[2],

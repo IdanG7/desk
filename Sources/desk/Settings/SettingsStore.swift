@@ -8,12 +8,18 @@ final class SettingsStore {
     @ObservationIgnored private let paths: AppPaths
     /// Observers that need to react to a change (e.g. re-registering the hotkey).
     @ObservationIgnored var onChange: ((DeskSettings) -> Void)?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
 
     var settings: DeskSettings {
         didSet {
             guard settings != oldValue else { return }
-            save()
             onChange?(settings)
+            // Sliders and colour wells change many times a second; write once they settle.
+            saveTask?.cancel()
+            saveTask = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                self?.save()
+            }
         }
     }
 
@@ -27,7 +33,16 @@ final class SettingsStore {
         }
     }
 
+    /// Writes pending changes now (called at quit).
+    func flush() {
+        guard saveTask != nil else { return }
+        saveTask?.cancel()
+        saveTask = nil
+        save()
+    }
+
     private func save() {
+        saveTask = nil
         do {
             try JSONStore.save(settings, to: paths.settings)
         } catch {

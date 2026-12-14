@@ -27,7 +27,7 @@ public enum MediaLocation: Equatable, Sendable {
         }
         var candidate = text
         if candidate.lowercased().hasPrefix("http://") { candidate = "https://" + candidate.dropFirst(7) }
-        if !candidate.contains("://") {
+        if candidate.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) == nil {
             guard !candidate.contains(" ") else { return nil }
             candidate = "https://" + candidate
         }
@@ -56,8 +56,7 @@ public enum MediaLocation: Equatable, Sendable {
         return URL(string: "https://www.youtube.com/embed/\(id)?autoplay=1&playsinline=1&rel=0")!
     }
 
-    /// The video id in watch, short-link, shorts and live addresses; nil for anything else
-    /// (including addresses that already are the embedded player).
+    /// The video id in watch, short-link, shorts, live and embed addresses; nil otherwise.
     public static func youTubeVideoID(_ url: URL) -> String? {
         guard let host = url.host?.lowercased() else { return nil }
         let parts = url.path.split(separator: "/").map(String.init)
@@ -67,7 +66,7 @@ public enum MediaLocation: Equatable, Sendable {
         } else if host == "youtube.com" || host.hasSuffix(".youtube.com") {
             if parts.first == "watch" {
                 id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v" }?.value
-            } else if parts.count >= 2, ["shorts", "live"].contains(parts[0]) {
+            } else if parts.count >= 2, ["shorts", "live", "embed"].contains(parts[0]) {
                 id = parts[1]
             }
         }

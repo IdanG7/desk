@@ -19,14 +19,25 @@ public enum ChatProvider: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Registrable domains the widget itself may navigate to: the site and what its
-    /// sign-in flow passes through. Everything else opens in the default browser.
-    var domains: [String] {
-        let signIn = ["google.com", "apple.com", "microsoft.com", "microsoftonline.com", "live.com"]
+    /// The provider's own registrable domains (any subdomain is the provider).
+    var ownDomains: [String] {
         switch self {
-        case .claude: return ["claude.ai", "anthropic.com", "claude.com"] + signIn
-        case .chatGPT: return ["chatgpt.com", "openai.com"] + signIn
+        case .claude: ["claude.ai", "claude.com", "anthropic.com"]
+        case .chatGPT: ["chatgpt.com", "openai.com"]
         }
+    }
+
+    /// Exact third-party sign-in hosts. Deliberately not whole domains: google.com,
+    /// live.com and the like also host pages anyone can write (Forms, Sites…), which
+    /// would otherwise load inside a widget that looks like the provider.
+    static let signInHosts: Set<String> = [
+        "accounts.google.com", "accounts.youtube.com", "appleid.apple.com",
+        "login.microsoftonline.com", "login.live.com",
+    ]
+
+    public func isOwnHost(_ host: String) -> Bool {
+        let host = host.lowercased()
+        return ownDomains.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     /// An unknown provider written by a newer build falls back to Claude.
@@ -65,13 +76,20 @@ public enum WebChatPolicy {
         case block
     }
 
+    /// Whether a page may open `url` as a pop-up window: real sign-in pages only, never a
+    /// blank window a script could fill in.
+    public static func allowsPopup(to url: URL, provider: ChatProvider) -> Bool {
+        url.scheme?.lowercased() == "https" && decision(for: url, provider: provider) == .allow
+    }
+
     public static func decision(for url: URL, provider: ChatProvider) -> Decision {
         guard let scheme = url.scheme?.lowercased() else { return .block }
         if scheme == "about" { return .allow }
         guard scheme == "https", let host = url.host?.lowercased(), !host.isEmpty else {
             return scheme == "http" ? .openInBrowser : .block
         }
-        let isOwn = provider.domains.contains { host == $0 || host.hasSuffix("." + $0) }
-        return isOwn ? .allow : .openInBrowser
+        // Google signs in through country hosts too (accounts.google.co.uk, …).
+        let isSignIn = ChatProvider.signInHosts.contains(host) || host.hasPrefix("accounts.google.")
+        return provider.isOwnHost(host) || isSignIn ? .allow : .openInBrowser
     }
 }
