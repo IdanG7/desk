@@ -112,3 +112,13 @@ content, the only place desk renders any.
   desk never reads them.
 - The user agent carries a Safari version token, because the sites refuse sign-in to
   embedded views.
+- Sign-in pop-ups open as separate desk windows using the configuration WebKit supplies,
+  under the same navigation policy.
+
+## Spotify widget
+
+Controls the local Spotify app only: constant AppleScript run through `/usr/bin/osascript`
+(nothing is interpolated), after the macOS Automation prompt. Updates come from the app's
+playback notification. Cover art is fetched over https from Spotify's image CDN only
+(`scdn.co`, `spotifycdn.com`). No Spotify login, token or API is involved, and desk never
+launches Spotify unless "Open Spotify" is clicked.

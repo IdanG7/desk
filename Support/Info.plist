@@ -24,6 +24,8 @@
 	<string>26.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>desk shows what the Spotify app is playing and sends it play, pause and skip.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>desk checks whether your registered devices accept SSH connections, and its terminal connects to them when you ask.</string>
 	<key>NSPrincipalClass</key>

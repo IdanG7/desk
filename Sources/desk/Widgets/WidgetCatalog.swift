@@ -9,5 +9,6 @@ enum WidgetCatalog {
         registry.register(LauncherWidgetController.descriptor)
         registry.register(DevicesWidgetController.descriptor)
         registry.register(WebChatWidgetController.descriptor)
+        registry.register(SpotifyWidgetController.descriptor)
     }
 }

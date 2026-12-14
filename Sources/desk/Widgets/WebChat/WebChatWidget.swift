@@ -12,7 +12,7 @@ import WebKit
 /// other links open in the default browser; camera and microphone requests are denied.
 /// Cookies live in desk's own WebKit data store, separate from Safari's.
 @MainActor
-final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDelegate, WKUIDelegate {
+final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     static let descriptor = WidgetDescriptor(
         typeID: "web-chat",
         displayName: "AI Chat",
@@ -28,6 +28,7 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
     private let webView: FirstMouseWebView
     private let titleLabel = NSTextField(labelWithString: "")
     private var hasLoaded = false
+    private var popups: [NSWindow] = []
 
     var contentView: NSView { container }
     var preferredFirstResponder: NSView? { webView }
@@ -58,6 +59,8 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
+        popups.forEach { $0.close() }
+        popups.removeAll()
     }
 
     func makeSettingsView() -> AnyView? {
@@ -146,7 +149,7 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        titleLabel.stringValue = config.provider.displayName
+        if webView === self.webView { titleLabel.stringValue = config.provider.displayName }
         Log.lifecycle.notice("web chat loaded \(webView.url?.host ?? "?", privacy: .public)")
     }
 
@@ -172,17 +175,48 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
 
     // MARK: - WKUIDelegate
 
-    /// `window.open` and target=_blank: stay in this view when the policy allows the
-    /// address (sign-in pop-ups), otherwise the navigation delegate sends it to the browser.
+    /// `window.open` and target=_blank. Sign-in pop-ups (Google, Apple, Microsoft) must be
+    /// real child views created from the configuration WebKit hands us: the opener talks
+    /// to them through `window.opener`, so loading them in the main view shows a blank page.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let url = navigationAction.request.url else { return nil }
         switch WebChatPolicy.decision(for: url, provider: config.provider) {
-        case .allow: webView.load(navigationAction.request)
-        case .openInBrowser: NSWorkspace.shared.open(url)
-        case .block: break
+        case .allow:
+            return openPopup(configuration: configuration, features: windowFeatures)
+        case .openInBrowser:
+            NSWorkspace.shared.open(url)
+            return nil
+        case .block:
+            return nil
         }
-        return nil
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        guard let index = popups.firstIndex(where: { $0.contentView === webView }) else { return }
+        popups.remove(at: index).close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        popups.removeAll { $0 === notification.object as? NSWindow }
+    }
+
+    private func openPopup(configuration: WKWebViewConfiguration, features: WKWindowFeatures) -> WKWebView {
+        let size = NSSize(width: features.width?.doubleValue ?? 480, height: features.height?.doubleValue ?? 640)
+        let popupView = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        popupView.navigationDelegate = self
+        popupView.uiDelegate = self
+        let window = MenuRoutingWindow(contentRect: NSRect(origin: .zero, size: size),
+                                       styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.title = "\(config.provider.displayName) — Sign in"
+        window.isReleasedWhenClosed = false
+        window.contentView = popupView
+        window.delegate = self
+        window.center()
+        popups.append(window)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        return popupView
     }
 
     /// File attachments.

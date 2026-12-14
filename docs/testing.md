@@ -129,11 +129,19 @@ this Mac); ⌘E and ⌘, work as alternatives while a widget is focused.
 
 | ID | Step | Expected | Result |
 |----|------|----------|--------|
-| C-1 | Launch with an AI Chat widget | claude.ai loads | Partial: load of claude.ai confirmed in the log; page not seen on screen |
+| C-1 | Launch with an AI Chat widget | claude.ai loads | Pass: sign-in page seen on screen |
 | C-2 | Sign in (email code, passkey, Google) | Signed in; still signed in after relaunch | Not tested |
 | C-3 | Send a message; paste with ⌘V; attach a file | Work | Not tested |
 | C-4 | Click a link in an answer | Opens in the default browser | Not tested |
 | C-5 | Gear › switch to ChatGPT; change zoom | Site changes; zoom applies | Not tested |
+
+### Spotify widget
+
+| ID | Step | Expected | Result |
+|----|------|----------|--------|
+| S-1 | Launch with Spotify running | Track, artist and cover art shown | Pass (window capture, 2026-12-14) |
+| S-2 | Click play/pause, next, previous | Spotify responds; widget updates | Not tested |
+| S-3 | Quit Spotify, then "Open Spotify" | "Spotify isn’t running", then the app opens | Not tested |
 
 ### Command palette and settings
 
