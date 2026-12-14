@@ -84,3 +84,16 @@ build-tool plugin that runs at build time.
 ## Reviews
 
 `docs/engineering/reviews/` — independent reviews and what was done about each finding.
+
+## SSH aliases written to `~/.ssh`
+
+Saving a device with a host publishes a `Host` alias so `ssh <alias>` works outside desk.
+
+- desk owns one file, `~/.ssh/desk_hosts` (mode 0600), regenerated from the device list.
+- `~/.ssh/config` gets one `Include desk_hosts` line at the top, added once. A non-empty
+  config is copied to `~/.ssh/config.before-desk` first. Nothing else in it is touched.
+- Only `HostName`, `User`, `Port` and `IdentityFile` (a path) are written. No option that
+  affects host-key checking, no passwords, no key material.
+- Alias names are derived from the device name and restricted to `[a-z0-9-]`; devices
+  that fail validation, or that already use an alias from the user's config, get none.
+- Runs with `DESK_DATA_DIR` set never touch `~/.ssh` (`DESK_SSH_DIR` redirects it).

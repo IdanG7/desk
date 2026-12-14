@@ -133,8 +133,14 @@ struct DeviceEditorView: View {
                         .frame(minHeight: 48)
                 }
 
-                Section("Command") {
+                Section {
                     commandPreview
+                } header: {
+                    Text("Command")
+                } footer: {
+                    if let alias = SSHHostAliases.entries(for: [candidate]).first?.alias {
+                        Text("Saving also publishes this as an SSH alias (in ~/.ssh/desk_hosts), so `ssh \(alias)` works in any terminal.")
+                    }
                 }
             }
             .formStyle(.grouped)

@@ -57,6 +57,7 @@ final class DeviceService {
         sshClientInstalled = FileManager.default.isExecutableFile(atPath: SSHCommand.executablePath)
         applyTargets()
         observeSleepAndWake()
+        publishAliases()
     }
 
     // MARK: - Widget lifecycle
@@ -142,6 +143,58 @@ final class DeviceService {
             Log.devices.error("could not save devices: \(error.localizedDescription, privacy: .public)")
             notice = "Couldn’t save devices."
         }
+        publishAliases()
+    }
+
+    /// Where the user's ssh configuration lives. Nil in development runs that redirect
+    /// the data directory, so tests and diagnostics never touch the real `~/.ssh`.
+    private static var sshDirectory: URL? {
+        let environment = ProcessInfo.processInfo.environment
+        if let override = environment["DESK_SSH_DIR"], override.hasPrefix("/") {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        if let data = environment["DESK_DATA_DIR"], !data.isEmpty { return nil }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh", isDirectory: true)
+    }
+
+    /// Writes `~/.ssh/desk_hosts` from the device list and makes sure `~/.ssh/config`
+    /// includes it (see `SSHHostAliases`). Does nothing until a device is configured.
+    private func publishAliases() {
+        guard let directory = Self.sshDirectory else { return }
+        let fm = FileManager.default
+        let hostsFile = directory.appendingPathComponent(SSHHostAliases.fileName)
+        let entries = SSHHostAliases.entries(for: devices)
+        guard !entries.isEmpty || fm.fileExists(atPath: hostsFile.path) else { return }
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true,
+                                   attributes: [.posixPermissions: 0o700])
+            let rendered = SSHHostAliases.render(entries)
+            if (try? String(contentsOf: hostsFile, encoding: .utf8)) != rendered {
+                try Self.writePrivate(rendered, to: hostsFile)
+            }
+            let config = directory.appendingPathComponent("config")
+            var existing = ""
+            if fm.fileExists(atPath: config.path) {
+                // An unreadable config is left alone rather than replaced.
+                existing = try String(contentsOf: config, encoding: .utf8)
+            }
+            if let updated = SSHHostAliases.addingInclude(to: existing) {
+                let backup = directory.appendingPathComponent("config.before-desk")
+                if !existing.isEmpty, !fm.fileExists(atPath: backup.path) {
+                    try fm.copyItem(at: config, to: backup)
+                }
+                try Self.writePrivate(updated, to: config)
+                Log.devices.notice("added the desk_hosts include to the ssh config")
+            }
+        } catch {
+            Log.devices.error("could not publish ssh aliases: \(error.localizedDescription, privacy: .public)")
+            notice = "Couldn’t update SSH aliases."
+        }
+    }
+
+    private static func writePrivate(_ text: String, to url: URL) throws {
+        try Data(text.utf8).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
     // MARK: - SSH
