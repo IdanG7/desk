@@ -1,3 +1,4 @@
+import AppKit
 import DeskCore
 import Foundation
 
@@ -6,16 +7,41 @@ import Foundation
 final class AppServices {
     let paths: AppPaths
     let terminals: TerminalSessionStore
+    /// The layout owner. Set right after construction; widgets may use it to add
+    /// widgets or toggle edit mode (e.g. from the command palette).
+    weak var widgets: WidgetManager?
     /// Opens the settings window; installed by the settings module.
     var openSettings: (() -> Void)?
+    /// Additional teardown registered by services that own timers, sockets or processes.
+    private var shutdownHandlers: [() -> Void] = []
 
     init(paths: AppPaths) {
         self.paths = paths
         self.terminals = TerminalSessionStore()
     }
 
+    func onShutdown(_ handler: @escaping () -> Void) {
+        shutdownHandlers.append(handler)
+    }
+
+    /// Shows `session` as a new tab in a terminal widget, creating a terminal widget
+    /// if the layout has none. Returns false only if no terminal could be created.
+    @discardableResult
+    func openInTerminal(_ session: TerminalSession) -> Bool {
+        guard let widgets else { return false }
+        if widgets.controllers(ofType: TerminalWidgetController.self).isEmpty {
+            widgets.addWidget(typeID: TerminalWidgetController.descriptor.typeID)
+        }
+        guard let terminal = widgets.controllers(ofType: TerminalWidgetController.self).first else { return false }
+        terminal.add(session)
+        terminal.focus()
+        return true
+    }
+
     /// Stops everything that owns processes, timers or sockets.
     func shutdown() {
+        for handler in shutdownHandlers { handler() }
+        shutdownHandlers.removeAll()
         terminals.closeAll()
     }
 }

@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let registry = WidgetRegistry()
         WidgetCatalog.registerAll(in: registry)
         let manager = WidgetManager(registry: registry, engine: engine, services: services)
+        services.widgets = manager
         self.services = services
         self.engine = engine
         self.manager = manager

@@ -109,6 +109,14 @@ final class TerminalWidgetController: WidgetController {
 
     private func persist() { context.updateConfig(config) }
 
+    /// Makes this terminal's panel key and puts the cursor in the selected tab.
+    func focus() {
+        guard let view = tabs.selected?.view, let window = view.window else { return }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(view)
+    }
+
     private func focusSelected() {
         guard let view = tabs.selected?.view, let window = view.window, window.isKeyWindow else { return }
         window.makeFirstResponder(view)
