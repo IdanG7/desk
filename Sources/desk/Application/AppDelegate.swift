@@ -4,7 +4,10 @@ import DeskCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let options: LaunchOptions
+    private let instanceLock = InstanceLock()
+    private var services: AppServices?
     private var engine: DesktopEngine?
+    private var manager: WidgetManager?
     private var statusItem: StatusItemController?
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -13,10 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard !anotherInstanceIsRunning() else {
+        let paths = AppPaths.standard()
+        guard instanceLock.acquire(in: paths.root) else {
             Log.lifecycle.notice("another desk instance is already running; exiting")
-            NSApp.terminate(nil)
-            return
+            exit(0)
         }
 
         // A bare SwiftPM executable starts as `.prohibited`. `.accessory` = no Dock icon,
@@ -25,40 +28,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         installSignalHandlers()
 
+        let services = AppServices(paths: paths)
         let engine = DesktopEngine(nonactivatingPanels: options.nonactivatingPanels)
+        let registry = WidgetRegistry()
+        WidgetCatalog.registerAll(in: registry)
+        let manager = WidgetManager(registry: registry, engine: engine, services: services)
+        self.services = services
         self.engine = engine
-        engine.start()
-        engine.installProbePanel()
+        self.manager = manager
 
-        statusItem = StatusItemController(engine: engine)
+        engine.start()
+        manager.load()
+        statusItem = StatusItemController(engine: engine, manager: manager)
         Log.lifecycle.notice("desk launched")
 
-        if let url = options.diagnosticsFile {
-            scheduleDiagnostics(to: url)
-        }
+        runDiagnosticsIfRequested()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    /// Opening desk.app while it is running (Finder, Spotlight, `open`) brings a hidden
+    /// desk back. This is the recovery path when the status item is not reachable.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        engine?.setHidden(false)
+        engine?.reassert(reason: "reopen")
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        manager?.shutdown()
+        services?.shutdown()
         engine?.stop()
         Log.lifecycle.notice("desk terminating")
     }
 
-    // MARK: - Private
+    // MARK: - Menu actions
 
-    private func anotherInstanceIsRunning() -> Bool {
-        guard let identifier = Bundle.main.bundleIdentifier else { return false }
-        let me = ProcessInfo.processInfo.processIdentifier
-        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .contains { $0.processIdentifier != me && !$0.isTerminated }
+    @objc func toggleEditMode(_ sender: Any?) {
+        guard let manager else { return }
+        manager.setEditing(!manager.isEditing)
     }
 
-    /// SIGTERM / SIGINT terminate through the normal AppKit path so that state is
-    /// persisted and child processes are cleaned up. This is also the scripted escape hatch.
+    @objc func openSettings(_ sender: Any?) {
+        services?.openSettings?()
+    }
+
+    // MARK: - Private
+
+    /// SIGTERM / SIGINT / SIGHUP terminate through the normal AppKit path so that state
+    /// is persisted and child processes are cleaned up. Also the scripted escape hatch.
+    ///
+    /// The disposition is a no-op *handler*, deliberately not `SIG_IGN`: an ignored signal
+    /// stays ignored across `exec`, so every shell started in a terminal widget would
+    /// inherit it and Ctrl-C / `kill` would stop working there. Handlers are reset on exec.
     private func installSignalHandlers() {
-        for number in [SIGTERM, SIGINT] {
-            signal(number, SIG_IGN)
+        for number in [SIGTERM, SIGINT, SIGHUP] {
+            signal(number) { _ in }
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
             source.setEventHandler {
                 MainActor.assumeIsolated { NSApp.terminate(nil) }
@@ -68,18 +93,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func scheduleDiagnostics(to url: URL) {
+    private func runDiagnosticsIfRequested() {
+        if let input = options.selfTestTerminalInput {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                self?.services?.terminals.allSessions.first?.view.send(txt: input + "\n")
+            }
+        }
+        guard let url = options.diagnosticsFile else { return }
         let exitAfter = options.exitAfterDiagnostics
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1.5))
-            guard let self, let engine = self.engine else { return }
-            do {
-                let data = try JSONSerialization.data(
-                    withJSONObject: engine.diagnosticsSnapshot(),
-                    options: [.prettyPrinted, .sortedKeys])
-                try data.write(to: url, options: .atomic)
-            } catch {
-                Log.lifecycle.error("failed to write diagnostics: \(error.localizedDescription, privacy: .public)")
+            try? await Task.sleep(for: .seconds(4))
+            if let self, let engine = self.engine, let manager = self.manager, let services = self.services {
+                var snapshot = engine.diagnosticsSnapshot()
+                snapshot.merge(manager.diagnosticsSnapshot()) { current, _ in current }
+                snapshot["terminalSessions"] = services.terminals.allSessions.map { session in
+                    ["running": session.isRunning, "pid": Int(session.processID ?? 0), "title": session.title] as [String: Any]
+                }
+                do {
+                    let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.prettyPrinted, .sortedKeys])
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    Log.lifecycle.error("failed to write diagnostics: \(error.localizedDescription, privacy: .public)")
+                }
             }
             if exitAfter { NSApp.terminate(nil) }
         }

@@ -10,6 +10,8 @@ struct LaunchOptions {
     var diagnosticsFile: URL?
     /// Terminate after writing the diagnostics snapshot.
     var exitAfterDiagnostics = false
+    /// Diagnostic: text typed into the first terminal session shortly after launch.
+    var selfTestTerminalInput: String?
 
     init(arguments: [String]) {
         var iterator = arguments.dropFirst().makeIterator()
@@ -18,7 +20,11 @@ struct LaunchOptions {
             case "--nonactivating":
                 nonactivatingPanels = true
             case "--diagnostics-file":
-                if let path = iterator.next() { diagnosticsFile = URL(fileURLWithPath: path) }
+                // Launched through `open`, the working directory is "/", so only
+                // absolute paths are meaningful.
+                if let path = iterator.next(), path.hasPrefix("/") { diagnosticsFile = URL(fileURLWithPath: path) }
+            case "--selftest-terminal-input":
+                selfTestTerminalInput = iterator.next()
             case "--exit-after-diagnostics":
                 exitAfterDiagnostics = true
             default:

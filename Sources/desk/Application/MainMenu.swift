@@ -1,35 +1,53 @@
 import AppKit
 
-/// The menu bar shown while desk is the active application. Its main job is to
-/// provide the standard Edit key equivalents (⌘C, ⌘V, …) through the responder chain.
+/// The menu bar shown while desk is the active application. It supplies the standard
+/// Edit key equivalents (⌘C, ⌘V, …) and the terminal commands through the responder chain.
 @MainActor
 enum MainMenu {
     static func make() -> NSMenu {
         let main = NSMenu()
 
-        let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About desk", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
+        appMenu.addItem(withTitle: "Edit Layout", action: #selector(AppDelegate.toggleEditMode(_:)), keyEquivalent: "e")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appItem.submenu = appMenu
-        main.addItem(appItem)
+        main.addItem(submenu: appMenu)
 
-        let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
-        redo.keyEquivalentModifierMask = [.command, .shift]
-        editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        editItem.submenu = editMenu
-        main.addItem(editItem)
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z").keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        main.addItem(submenu: edit)
+
+        let shell = NSMenu(title: "Shell")
+        shell.addItem(withTitle: "New Tab", action: #selector(DeskTerminalView.deskNewTab(_:)), keyEquivalent: "t")
+        shell.addItem(withTitle: "Close Tab", action: #selector(DeskTerminalView.deskCloseTab(_:)), keyEquivalent: "w")
+        shell.addItem(.separator())
+        shell.addItem(withTitle: "Next Tab", action: #selector(DeskTerminalView.deskNextTab(_:)), keyEquivalent: "}")
+        shell.addItem(withTitle: "Previous Tab", action: #selector(DeskTerminalView.deskPreviousTab(_:)), keyEquivalent: "{")
+        shell.addItem(.separator())
+        shell.addItem(withTitle: "Bigger Text", action: #selector(DeskTerminalView.deskBiggerText(_:)), keyEquivalent: "+")
+        shell.addItem(withTitle: "Smaller Text", action: #selector(DeskTerminalView.deskSmallerText(_:)), keyEquivalent: "-")
+        shell.addItem(withTitle: "Default Text Size", action: #selector(DeskTerminalView.deskDefaultTextSize(_:)), keyEquivalent: "0")
+        main.addItem(submenu: shell)
 
         return main
+    }
+}
+
+private extension NSMenu {
+    func addItem(submenu: NSMenu) {
+        let item = NSMenuItem()
+        item.submenu = submenu
+        addItem(item)
     }
 }

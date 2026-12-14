@@ -30,6 +30,8 @@ final class DesktopPanel: NSPanel {
         isReleasedWhenClosed = false
         isRestorable = false
         isExcludedFromWindowsMenu = true
+        // "Hide Others" / Cmd-Opt-H in another app must not take the desktop away.
+        canHide = false
         animationBehavior = .none
 
         isOpaque = false

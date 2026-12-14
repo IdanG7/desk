@@ -1,0 +1,7 @@
+/// The built-in widget types. Adding a widget means adding its descriptor here.
+@MainActor
+enum WidgetCatalog {
+    static func registerAll(in registry: WidgetRegistry) {
+        registry.register(TerminalWidgetController.descriptor)
+    }
+}

@@ -1,16 +1,18 @@
 import AppKit
 import DeskCore
-import SwiftUI
 
-/// Owns the desktop panels and keeps them on the desktop layer and on screen
-/// across display changes, Space switches and sleep/wake.
+/// Owns the desktop panels and keeps them on the desktop layer across display
+/// changes, Space switches and sleep/wake. It knows nothing about widgets.
 @MainActor
 final class DesktopEngine: NSObject {
     private let nonactivatingPanels: Bool
     private(set) var panels: [DesktopPanel] = []
     private(set) var isHidden = false
     private var pendingReassert: Task<Void, Never>?
-    private let probeModel = ProbeModel()
+    private var pendingDeadline: ContinuousClock.Instant?
+
+    /// Called after levels were re-applied; the owner re-places panels from its layout.
+    var onRelayout: (() -> Void)?
 
     init(nonactivatingPanels: Bool) {
         self.nonactivatingPanels = nonactivatingPanels
@@ -19,17 +21,9 @@ final class DesktopEngine: NSObject {
     // MARK: - Lifecycle
 
     func start() {
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(screenParametersChanged),
-                           name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        center.addObserver(self, selector: #selector(focusStateChanged),
-                           name: NSApplication.didBecomeActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(focusStateChanged),
-                           name: NSApplication.didResignActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(focusStateChanged),
-                           name: NSWindow.didBecomeKeyNotification, object: nil)
-        center.addObserver(self, selector: #selector(focusStateChanged),
-                           name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screenParametersChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
 
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(systemDidWake),
@@ -50,31 +44,20 @@ final class DesktopEngine: NSObject {
 
     // MARK: - Panels
 
-    @discardableResult
-    func addPanel(frame: NSRect, content: NSView) -> DesktopPanel {
+    func makePanel(frame: NSRect) -> DesktopPanel {
         let panel = DesktopPanel(contentRect: frame, nonactivating: nonactivatingPanels)
-        panel.contentView = PanelSurfaceView(content: content)
         panels.append(panel)
-        place(panel)
-        if !isHidden { panel.orderFront(nil) }
-        Log.desktop.info("panel added, level \(panel.level.rawValue, privacy: .public)")
         return panel
     }
 
-    /// Phase 1 validation content: a control, a text field and focus indicators.
-    func installProbePanel() {
-        guard let screen = NSScreen.primary else {
-            Log.display.error("no screens available; probe panel not created")
-            return
-        }
-        let frame = Placement.centered(size: CGSize(width: 420, height: 300), in: screen.visibleFrame)
-        let view = FirstMouseHostingView(rootView: ProbeView(model: probeModel))
-        // The panel owns its size; SwiftUI content must not resize the window.
-        view.sizingOptions = []
-        probeModel.level = DesktopPanel.desktopLevel.rawValue
-        probeModel.nonactivating = nonactivatingPanels
-        addPanel(frame: frame, content: view)
-        refreshProbe()
+    func show(_ panel: DesktopPanel) {
+        if !isHidden { panel.orderFront(nil) }
+    }
+
+    func remove(_ panel: DesktopPanel) {
+        panel.orderOut(nil)
+        panel.contentView = nil
+        panels.removeAll { $0 === panel }
     }
 
     func setHidden(_ hidden: Bool) {
@@ -85,15 +68,24 @@ final class DesktopEngine: NSObject {
         Log.desktop.info("desk \(hidden ? "hidden" : "shown", privacy: .public)")
     }
 
-    /// Re-applies level and on-screen placement to every panel.
+    /// Re-applies the desktop level to every panel and asks the owner to re-place them.
     func reassert(reason: String) {
         Log.desktop.info("reassert: \(reason, privacy: .public)")
         for panel in panels {
             panel.reassertDesktopLevel()
-            place(panel)
-            if !isHidden { panel.orderFront(nil) }
         }
-        refreshProbe()
+        onRelayout?()
+        if !isHidden {
+            for panel in panels { panel.orderFront(nil) }
+        }
+    }
+
+    /// The screen for a persisted display UUID, falling back to the primary display.
+    func screen(forDisplayUUID uuid: String?) -> NSScreen? {
+        if let uuid, let match = NSScreen.screens.first(where: { $0.displayUUID == uuid }) {
+            return match
+        }
+        return NSScreen.primary
     }
 
     // MARK: - Diagnostics
@@ -105,6 +97,7 @@ final class DesktopEngine: NSObject {
             "desktopIconLevel": Int(CGWindowLevelForKey(.desktopIconWindow)),
             "expectedLevel": DesktopPanel.desktopLevel.rawValue,
             "nonactivatingPanels": nonactivatingPanels,
+            "hidden": isHidden,
             "screens": NSScreen.screens.map { screen in
                 [
                     "uuid": screen.displayUUID ?? "unknown",
@@ -122,7 +115,6 @@ final class DesktopEngine: NSObject {
                     "isOnActiveSpace": panel.isOnActiveSpace,
                     "isKeyWindow": panel.isKeyWindow,
                     "canBecomeKey": panel.canBecomeKey,
-                    "occluded": !panel.occlusionState.contains(.visible),
                     "screenUUID": panel.screen?.displayUUID ?? "none",
                 ] as [String: Any]
             },
@@ -131,28 +123,19 @@ final class DesktopEngine: NSObject {
 
     // MARK: - Private
 
-    private func place(_ panel: DesktopPanel) {
-        // A panel whose display went away has `screen == nil`; fall back to the primary.
-        guard let bounds = (panel.screen ?? NSScreen.primary)?.visibleFrame else { return }
-        let target = Placement.clamp(panel.frame, to: bounds)
-        if target != panel.frame { panel.setFrame(target, display: true) }
-    }
-
-    /// Screen-parameter notifications arrive in bursts while displays settle.
+    /// Screen-parameter notifications arrive in bursts while displays settle. Requests
+    /// coalesce, and a shorter delay never pulls an already-scheduled longer one forward.
     private func scheduleReassert(reason: String, delay: Duration) {
+        let clock = ContinuousClock()
+        let deadline = max(clock.now + delay, pendingDeadline ?? clock.now)
+        pendingDeadline = deadline
         pendingReassert?.cancel()
         pendingReassert = Task { [weak self] in
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled else { return }
-            self?.reassert(reason: reason)
+            try? await clock.sleep(until: deadline)
+            guard !Task.isCancelled, let self else { return }
+            self.pendingDeadline = nil
+            self.reassert(reason: reason)
         }
-    }
-
-    private func refreshProbe() {
-        let panel = panels.first
-        probeModel.isKey = panel?.isKeyWindow ?? false
-        probeModel.appIsActive = NSApp.isActive
-        probeModel.level = panel?.level.rawValue ?? 0
     }
 
     @objc private func screenParametersChanged() {
@@ -165,9 +148,5 @@ final class DesktopEngine: NSObject {
 
     @objc private func activeSpaceChanged() {
         scheduleReassert(reason: "active space changed", delay: .milliseconds(200))
-    }
-
-    @objc private func focusStateChanged() {
-        refreshProbe()
     }
 }

@@ -6,10 +6,12 @@ import AppKit
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let item: NSStatusItem
     private let engine: DesktopEngine
-    private let visibilityItem = NSMenuItem(title: "Hide desk", action: #selector(toggleVisibility), keyEquivalent: "")
+    private let manager: WidgetManager
+    private let menu = NSMenu()
 
-    init(engine: DesktopEngine) {
+    init(engine: DesktopEngine, manager: WidgetManager) {
         self.engine = engine
+        self.manager = manager
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
@@ -17,27 +19,67 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         image?.isTemplate = true
         item.button?.image = image
         item.button?.toolTip = "desk"
-
-        let menu = NSMenu()
+        // A status item the user dragged out of the menu bar stays hidden across
+        // launches; this item is the escape hatch, so always bring it back.
+        item.isVisible = true
         menu.delegate = self
-        visibilityItem.target = self
-        menu.addItem(visibilityItem)
-        let reload = menu.addItem(withTitle: "Reload desktop layer", action: #selector(reload), keyEquivalent: "")
-        reload.target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        visibilityItem.title = engine.isHidden ? "Show desk" : "Hide desk"
+        menu.removeAllItems()
+        add(engine.isHidden ? "Show desk" : "Hide desk", #selector(toggleVisibility))
+        menu.addItem(.separator())
+        add(manager.isEditing ? "Done Editing Layout" : "Edit Layout", #selector(toggleEditing))
+
+        let addItem = NSMenuItem(title: "Add Widget", action: nil, keyEquivalent: "")
+        let addMenu = NSMenu()
+        for descriptor in manager.registry.descriptors {
+            let entry = NSMenuItem(title: descriptor.displayName, action: #selector(addWidget(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = descriptor.typeID
+            entry.image = NSImage(systemSymbolName: descriptor.symbolName, accessibilityDescription: nil)
+            addMenu.addItem(entry)
+        }
+        addItem.submenu = addMenu
+        menu.addItem(addItem)
+
+        menu.addItem(.separator())
+        let settings = menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: "")
+        settings.target = NSApp.delegate
+        add("Reload Desktop Layer", #selector(reload))
+        add("Reset Layout…", #selector(resetLayout))
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     }
 
-    @objc private func toggleVisibility() {
-        engine.setHidden(!engine.isHidden)
+    private func add(_ title: String, _ action: Selector) {
+        menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
     }
 
-    @objc private func reload() {
-        engine.reassert(reason: "user request")
+    @objc private func toggleVisibility() { engine.setHidden(!engine.isHidden) }
+
+    @objc private func toggleEditing() {
+        if engine.isHidden { engine.setHidden(false) }
+        manager.setEditing(!manager.isEditing)
+    }
+
+    @objc private func addWidget(_ sender: NSMenuItem) {
+        guard let typeID = sender.representedObject as? String else { return }
+        if engine.isHidden { engine.setHidden(false) }
+        manager.addWidget(typeID: typeID)
+    }
+
+    @objc private func reload() { engine.reassert(reason: "user request") }
+
+    @objc private func resetLayout() {
+        let alert = NSAlert()
+        alert.messageText = "Reset the layout?"
+        alert.informativeText = "All widgets return to the default arrangement. Running terminal sessions are terminated. Scratchpad text and device settings are kept."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { manager.resetLayout() }
     }
 }
