@@ -36,6 +36,7 @@ Subagent commit trailers name the model that wrote the code.
 | P7-I1 | SSH aliases, AI Chat, Spotify, Media Player, themes | Lead | fable | done |
 | P7-S1 | Security review of P7 code | Security | opus | done — `reviews/P7-reviews.md`, findings fixed |
 | P7-Q1 | Correctness review of P7 code | Independent Code Review | opus | done — `reviews/P7-reviews.md`, one Low left open |
+| P8-I1 | Right-click widget menu; open-source repo setup (licence, CODEOWNERS, CI, branch protection, Claude review workflows) | Lead | fable | done; widget menu not yet confirmed on screen |
 | P4-S1 | Security review | Security | opus / high | done — `reviews/P4-reviews.md`, High/Medium fixed |
 
 Not instantiated: a separate Architecture agent (the lead made the architecture decisions from the
@@ -44,6 +45,8 @@ implementation briefs).
 
 ## Notes for the next session
 
+- `main` is protected: changes go through pull requests that need the code owner's approval
+  and a green `Build and test` check. The owner can bypass for their own pull requests.
 - Agent worktrees and their merged branches remain under `.claude/worktrees/` (ignored by git);
   they can be removed with `git worktree remove --force <path>` and `git branch -d <branch>`.
 - desk has never been started against the real data directory. `scripts/run.sh` does that.
