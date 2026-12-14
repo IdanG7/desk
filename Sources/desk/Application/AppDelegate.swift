@@ -101,15 +101,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.services?.terminals.allSessions.first?.view.send(txt: input + "\n")
             }
         }
-        guard let url = options.diagnosticsFile else { return }
+        guard options.diagnosticsFile != nil || options.snapshotDirectory != nil else { return }
+        let url = options.diagnosticsFile
+        let snapshots = options.snapshotDirectory
         let exitAfter = options.exitAfterDiagnostics
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            if let self, let engine = self.engine, let manager = self.manager, let services = self.services {
+            if let snapshots { self?.manager?.writeSnapshots(to: snapshots) }
+            if let url, let self, let engine = self.engine, let manager = self.manager, let services = self.services {
                 var snapshot = engine.diagnosticsSnapshot()
                 snapshot.merge(manager.diagnosticsSnapshot()) { current, _ in current }
                 snapshot["terminalSessions"] = services.terminals.allSessions.map { session in
-                    ["running": session.isRunning, "pid": Int(session.processID ?? 0), "title": session.title] as [String: Any]
+                    ["running": session.isRunning, "pid": Int(session.processID ?? 0), "title": session.title,
+                     "appearance": session.view.effectiveAppearance.name.rawValue] as [String: Any]
                 }
                 do {
                     let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.prettyPrinted, .sortedKeys])

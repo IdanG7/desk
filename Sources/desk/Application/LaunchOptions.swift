@@ -10,6 +10,10 @@ struct LaunchOptions {
     var diagnosticsFile: URL?
     /// Terminate after writing the diagnostics snapshot.
     var exitAfterDiagnostics = false
+    /// Diagnostic: render each widget's view hierarchy to a PNG in this directory.
+    /// Uses in-process drawing, so it needs no Screen Recording permission (and
+    /// therefore does not show window-server effects such as background blur).
+    var snapshotDirectory: URL?
     /// Diagnostic: text typed into the first terminal session shortly after launch.
     var selfTestTerminalInput: String?
 
@@ -23,6 +27,10 @@ struct LaunchOptions {
                 // Launched through `open`, the working directory is "/", so only
                 // absolute paths are meaningful.
                 if let path = iterator.next(), path.hasPrefix("/") { diagnosticsFile = URL(fileURLWithPath: path) }
+            case "--snapshot-dir":
+                if let path = iterator.next(), path.hasPrefix("/") {
+                    snapshotDirectory = URL(fileURLWithPath: path, isDirectory: true)
+                }
             case "--selftest-terminal-input":
                 selfTestTerminalInput = iterator.next()
             case "--exit-after-diagnostics":

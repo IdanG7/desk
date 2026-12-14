@@ -333,4 +333,33 @@ final class WidgetManager {
             },
         ]
     }
+
+    /// Renders every widget's content to `<directory>/<type>-<n>.png` (diagnostics only).
+    func writeSnapshots(to directory: URL) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var counts: [String: Int] = [:]
+        for instance in layout.widgets {
+            guard let host = hosts[instance.id] else { continue }
+            let view = host.container
+            guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds),
+                  let context = NSGraphicsContext(bitmapImageRep: bitmap) else { continue }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            // The blur surface cannot be captured in-process; paint a stand-in so the
+            // content is judged against roughly the right backdrop.
+            NSColor(calibratedWhite: 0.13, alpha: 1).setFill()
+            view.bounds.fill()
+            if let layer = view.layer {
+                // Layer-backed content is captured by rendering the layer tree. Surfaces the
+                // window server composites (the terminal's text layer, blur) come out blank.
+                layer.render(in: context.cgContext)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            if view.layer == nil { view.cacheDisplay(in: view.bounds, to: bitmap) }
+            let index = counts[instance.type, default: 0]
+            counts[instance.type] = index + 1
+            let url = directory.appendingPathComponent("\(instance.type)-\(index).png")
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+        }
+    }
 }
