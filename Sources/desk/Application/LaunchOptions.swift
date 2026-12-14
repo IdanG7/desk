@@ -10,6 +10,8 @@ struct LaunchOptions {
     var diagnosticsFile: URL?
     /// Terminate after writing the diagnostics snapshot.
     var exitAfterDiagnostics = false
+    /// Start in layout edit mode.
+    var startInEditMode = false
     /// Do not register the global palette shortcut (automated runs).
     var disableGlobalHotKey = false
     /// Diagnostic: render each widget's view hierarchy to a PNG in this directory.
@@ -35,6 +37,8 @@ struct LaunchOptions {
                 }
             case "--selftest-terminal-input":
                 selfTestTerminalInput = iterator.next()
+            case "--edit":
+                startInEditMode = true
             case "--no-hotkey":
                 disableGlobalHotKey = true
             case "--exit-after-diagnostics":
