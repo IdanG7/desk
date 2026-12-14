@@ -14,6 +14,8 @@ public struct DeskSettings: Codable, Equatable, Sendable, VersionedDocument {
     public var paletteModifiers: UInt32?
     /// Whether the global palette shortcut is registered at all.
     public var paletteShortcutEnabled: Bool
+    /// Look of every widget's frame (border, corners, tint).
+    public var theme = WidgetTheme()
 
     public init(nonactivatingPanels: Bool = false, paletteKeyCode: UInt32? = nil,
                 paletteModifiers: UInt32? = nil, paletteShortcutEnabled: Bool = true) {
@@ -31,5 +33,6 @@ public struct DeskSettings: Codable, Equatable, Sendable, VersionedDocument {
         paletteKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .paletteKeyCode)
         paletteModifiers = try c.decodeIfPresent(UInt32.self, forKey: .paletteModifiers)
         paletteShortcutEnabled = try c.decodeIfPresent(Bool.self, forKey: .paletteShortcutEnabled) ?? true
+        theme = try c.decodeIfPresent(WidgetTheme.self, forKey: .theme) ?? WidgetTheme()
     }
 }

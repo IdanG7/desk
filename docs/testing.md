@@ -143,6 +143,17 @@ this Mac); ⌘E and ⌘, work as alternatives while a widget is focused.
 | S-2 | Click play/pause, next, previous | Spotify responds; widget updates | Not tested |
 | S-3 | Quit Spotify, then "Open Spotify" | "Spotify isn’t running", then the app opens | Not tested |
 
+### Media Player widget and appearance
+
+| ID | Step | Expected | Result |
+|----|------|----------|--------|
+| V-1 | Paste a YouTube link, press Return | Only the video player fills the widget | Pass (window capture; playback itself not started) |
+| V-2 | Press play; move the pointer off the widget | Plays; address bar fades out | Not tested |
+| V-3 | Paste another site's video page (Twitch, Vimeo…) | Video fills the widget | Not tested |
+| V-4 | Folder button › pick an MP4 | Plays with floating controls | Not tested |
+| A-1 | Settings › Appearance › pick a preset | All widgets change at once | Partial: Neon and Outline seen applied at launch; live change not tested |
+| A-2 | Change border colour, width, radius, tint | Applies live; survives restart | Not tested |
+
 ### Command palette and settings
 
 | ID | Steps | Expected | Result |

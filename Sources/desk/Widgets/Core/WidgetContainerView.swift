@@ -7,11 +7,15 @@ final class WidgetContainerView: NSView {
     let surface = PanelSurfaceView()
     let overlay = EditOverlayView()
     private let content: NSView
+    private let tint = PassthroughView()
+    private let border = PassthroughView()
 
     init(content: NSView) {
         self.content = content
         super.init(frame: .zero)
-        for view in [surface, content, overlay] {
+        tint.wantsLayer = true
+        border.wantsLayer = true
+        for view in [surface, tint, content, border, overlay] {
             view.frame = bounds
             view.autoresizingMask = [.width, .height]
             addSubview(view)
@@ -23,11 +27,42 @@ final class WidgetContainerView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     var backgroundOpacity: Double = 1 {
-        didSet { surface.alphaValue = backgroundOpacity; surface.isHidden = backgroundOpacity <= 0.001 }
+        didSet {
+            surface.alphaValue = backgroundOpacity
+            surface.isHidden = backgroundOpacity <= 0.001
+            tint.alphaValue = backgroundOpacity
+        }
+    }
+
+    /// The shared frame look. The border is drawn above the content so web pages and
+    /// the terminal cannot cover it.
+    var theme = WidgetTheme() {
+        didSet { applyTheme() }
+    }
+
+    private func applyTheme() {
+        let radius = CGFloat(theme.cornerRadius)
+        surface.setCornerRadius(radius)
+        tint.layer?.cornerRadius = radius
+        tint.layer?.backgroundColor = NSColor(theme.tintColor, alpha: theme.tintOpacity).cgColor
+        border.layer?.cornerRadius = radius
+        border.layer?.borderWidth = CGFloat(theme.borderWidth)
+        border.layer?.borderColor = NSColor(theme.borderColor, alpha: theme.borderOpacity).cgColor
     }
 
     var isEditing: Bool = false {
         didSet { overlay.isHidden = !isEditing }
+    }
+}
+
+/// Decoration that never takes mouse input.
+private final class PassthroughView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+extension NSColor {
+    convenience init(_ color: HexColor, alpha: Double = 1) {
+        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: alpha)
     }
 }
 

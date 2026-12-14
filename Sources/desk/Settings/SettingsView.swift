@@ -32,6 +32,10 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("Appearance") {
+                AppearanceSection(theme: $store.settings.theme)
+            }
+
             if let paletteSection {
                 Section("Command Palette") { paletteSection }
             }
@@ -93,5 +97,67 @@ struct SettingsView: View {
         case false?: "Shown"
         case nil: "System default"
         }
+    }
+}
+
+/// Look of every widget's frame. Changes apply immediately.
+private struct AppearanceSection: View {
+    @Binding var theme: WidgetTheme
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(WidgetTheme.presets) { preset in
+                    Button { theme = preset.theme } label: { swatch(preset) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        ColorPicker("Border colour", selection: color(\.borderColor), supportsOpacity: false)
+        slider("Border width", value: $theme.borderWidth, in: WidgetTheme.borderWidthRange, step: 0.5,
+               label: theme.borderWidth == 0 ? "None" : String(format: "%.1f pt", theme.borderWidth))
+        slider("Border opacity", value: $theme.borderOpacity, in: 0...1, step: 0.05,
+               label: "\(Int((theme.borderOpacity * 100).rounded()))%")
+        slider("Corner radius", value: $theme.cornerRadius, in: WidgetTheme.cornerRadiusRange, step: 1,
+               label: "\(Int(theme.cornerRadius)) pt")
+        ColorPicker("Tint colour", selection: color(\.tintColor), supportsOpacity: false)
+        slider("Tint strength", value: $theme.tintOpacity, in: WidgetTheme.tintOpacityRange, step: 0.05,
+               label: "\(Int((theme.tintOpacity * 100).rounded()))%")
+        Text("Applies to every widget. Each widget's own background opacity is under its gear in Edit Layout (⌘E).")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func swatch(_ preset: WidgetTheme.Preset) -> some View {
+        let t = preset.theme
+        let shape = RoundedRectangle(cornerRadius: CGFloat(t.cornerRadius) * 0.6)
+        return VStack(spacing: 4) {
+            shape.fill(Color(nsColor: NSColor(t.tintColor, alpha: max(t.tintOpacity, 0.12))))
+                .overlay(shape.strokeBorder(Color(nsColor: NSColor(t.borderColor, alpha: t.borderOpacity)),
+                                            lineWidth: CGFloat(t.borderWidth)))
+                .frame(width: 58, height: 38)
+                .overlay(shape.strokeBorder(Color.accentColor, lineWidth: theme == t ? 2 : 0).padding(-3))
+            Text(preset.name).font(.caption2)
+        }
+        .padding(3)
+    }
+
+    private func slider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
+                        label: String) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Slider(value: value, in: range, step: step).frame(width: 180)
+                Text(label).font(.caption).monospacedDigit().frame(width: 46, alignment: .trailing)
+            }
+        }
+    }
+
+    private func color(_ keyPath: WritableKeyPath<WidgetTheme, HexColor>) -> Binding<Color> {
+        Binding(
+            get: { Color(nsColor: NSColor(theme[keyPath: keyPath])) },
+            set: { new in
+                guard let rgb = NSColor(new).usingColorSpace(.sRGB) else { return }
+                theme[keyPath: keyPath] = HexColor(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)
+            })
     }
 }

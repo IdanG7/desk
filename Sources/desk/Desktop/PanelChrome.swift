@@ -28,6 +28,10 @@ final class PanelSurfaceView: NSVisualEffectView {
         maskImage = Self.roundedMask(radius: Self.cornerRadius)
     }
 
+    func setCornerRadius(_ radius: CGFloat) {
+        maskImage = Self.roundedMask(radius: radius)
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 

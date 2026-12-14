@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WidgetCatalog.registerAll(in: registry)
         let manager = WidgetManager(registry: registry, engine: engine, services: services)
         services.widgets = manager
+        manager.theme = settings.settings.theme
+        settings.onChange = { [weak manager] in manager?.theme = $0.theme }
         self.services = services
         self.engine = engine
         self.manager = manager

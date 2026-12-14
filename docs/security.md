@@ -122,3 +122,15 @@ Controls the local Spotify app only: constant AppleScript run through `/usr/bin/
 playback notification. Cover art is fetched over https from Spotify's image CDN only
 (`scdn.co`, `spotifycdn.com`). No Spotify login, token or API is involved, and desk never
 launches Spotify unless "Open Spotify" is clicked.
+
+## Media Player widget
+
+Shows a video page (any https site) or a local file. It is a small browser, so the same
+rules as the chat widget apply with these differences:
+
+- Navigation is https only, to any site; pop-up windows are refused.
+- With "fill" on, one constant script is injected to stretch the page's largest video over
+  the widget. It has no channel back to desk (no message handlers are registered).
+- YouTube links load YouTube's embedded player inside a one-line local page whose origin
+  is `https://local.desk/`; the video id is validated to `[A-Za-z0-9_-]` before use.
+- Local files are played by AVFoundation; only the path is stored.

@@ -31,6 +31,10 @@ final class WidgetManager {
     @ObservationIgnored private let engine: DesktopEngine
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private var hosts: [UUID: WidgetHost] = [:]
+    /// Frame look shared by all widgets (from settings).
+    @ObservationIgnored var theme = WidgetTheme() {
+        didSet { hosts.values.forEach { $0.container.theme = theme } }
+    }
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     @ObservationIgnored private var toolbarPanel: DesktopPanel?
     @ObservationIgnored private var settingsPopover: NSPopover?
@@ -239,6 +243,7 @@ final class WidgetManager {
         let controller = descriptor.make(context)
         let container = WidgetContainerView(content: controller.contentView)
         container.backgroundOpacity = instance.backgroundOpacity
+        container.theme = theme
         container.overlay.title = descriptor.displayName
         container.isEditing = isEditing
 

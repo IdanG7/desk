@@ -60,3 +60,8 @@ No interactive GUI behaviour has been observed by a person. Everything marked *N
 - AI Chat widget: each one runs WebKit helper processes (roughly 500 MB for claude.ai).
   Sign-in inside the widget has not been tested; "Sign in with Google" may be refused.
   Voice input is unavailable (microphone requests are denied).
+- Media Player: sites that require Widevine DRM (and possibly FairPlay sites such as
+  Netflix) are untested and may refuse to play in an embedded view. MKV, AVI and WebM
+  files are not playable. Some YouTube videos forbid embedding and show an error.
+- The theme's corner radius rounds the widget surface and border, not the content: at
+  large radii a terminal's or web page's square corners can show inside the border.
