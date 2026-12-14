@@ -11,6 +11,7 @@ final class AppServices {
     let applications: ApplicationCatalog
     /// Command palette registry and global shortcut. Add commands with `commands.addProvider`.
     let commands: CommandCenter
+    let devices: DeviceService
     /// The layout owner. Set right after construction; widgets may use it to add
     /// widgets or toggle edit mode (e.g. from the command palette).
     weak var widgets: WidgetManager?
@@ -22,6 +23,7 @@ final class AppServices {
     init(paths: AppPaths) {
         self.paths = paths
         self.terminals = TerminalSessionStore()
+        self.devices = DeviceService(paths: paths)
         let applications = ApplicationCatalog()
         self.applications = applications
         self.commands = CommandCenter(paths: paths, applications: applications)

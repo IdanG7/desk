@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.manager = manager
 
         services.openSettings = { [weak self] in self?.showSettings() }
+        installDeviceCommands(services)
         services.commands.hideDesk = { [weak engine] in engine?.setHidden(true) }
 
         engine.start()
@@ -96,6 +97,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         return services.commands.start(hotKey: settings.settings.paletteHotKey)
+    }
+
+    /// Palette entries for registered devices: connect over SSH, or configure.
+    private func installDeviceCommands(_ services: AppServices) {
+        services.commands.addProvider(id: "devices") { [weak services] in
+            guard let services else { return [] }
+            return services.devices.devices.flatMap { device -> [CommandEntry] in
+                var entries: [CommandEntry] = []
+                if services.devices.sshBlockedReason(for: device) == nil {
+                    entries.append(CommandEntry(
+                        CommandItem(id: "device.ssh:\(device.id)", title: "SSH to \(device.name)",
+                                    subtitle: "Open a terminal tab", keywords: ["ssh", "connect", "device"],
+                                    category: .device, symbolName: "network"),
+                        activation: .handledByCommand
+                    ) { services.devices.connect(device.id, services: services) })
+                }
+                entries.append(CommandEntry(
+                    CommandItem(id: "device.edit:\(device.id)", title: "Configure \(device.name)",
+                                subtitle: "Device settings", keywords: ["device", "edit", "host"],
+                                category: .device, symbolName: "gearshape"),
+                    activation: .handledByCommand
+                ) { DeviceEditor.show(device: device, service: services.devices) })
+                return entries
+            }
+        }
     }
 
     private func showSettings() {
