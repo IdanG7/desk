@@ -63,7 +63,8 @@ keeps showing the previous app's menus. Its shortcuts still work:
 | ⌃⌥Space (anywhere) | Command palette |
 
 - **Menu bar item (grid icon)**: hide/show desk, edit layout, add widgets, palette, settings,
-  quit. Menu-bar managers that collapse icons may hide it. Opening `desk.app` again brings a
+  quit. Menu-bar managers that collapse icons may hide it; right-clicking a widget shows the
+  same menu (Option-right-click on web and text widgets, which have menus of their own). Opening `desk.app` again brings a
   hidden desk back.
 - **Edit Layout**: drag widgets to move, drag edges or corners to resize, × to remove, gear for
   per-widget settings. *Add Widget* is in the toolbar at the top. *Done* returns to normal mode,
@@ -112,4 +113,7 @@ line from `~/.ssh/config`.
 | [docs/decisions/](docs/decisions) | architectural decision records |
 | [AGENTS.md](AGENTS.md) | rules for contributors and coding agents |
 
-No licence has been chosen yet, so all rights are reserved for now.
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md); report security problems privately as described in
+[SECURITY.md](SECURITY.md). desk is released under the [MIT License](LICENSE).

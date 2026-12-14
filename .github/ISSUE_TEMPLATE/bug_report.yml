@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in desk does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "26.6"
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: desk commit
+      description: Output of `git rev-parse --short HEAD`
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: Displays, Stage Manager on or off, menu-bar or window managers, anything unusual.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >
+        Output of `/usr/bin/log show --last 10m --predicate 'subsystem == "local.desk"'`.
+        Remove host names or anything else private first.
+      render: text

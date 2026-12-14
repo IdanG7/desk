@@ -31,6 +31,8 @@ final class WidgetManager {
     @ObservationIgnored private let engine: DesktopEngine
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private var hosts: [UUID: WidgetHost] = [:]
+    /// Supplies the right-click menu for a widget (set by the app delegate).
+    @ObservationIgnored var contextMenu: ((UUID) -> NSMenu?)?
     /// Frame look shared by all widgets (from settings).
     @ObservationIgnored var theme = WidgetTheme() {
         didSet { hosts.values.forEach { $0.container.theme = theme } }
@@ -249,6 +251,9 @@ final class WidgetManager {
 
         let panel = engine.makePanel(frame: NSRect(origin: .zero, size: instance.frame.size))
         panel.contentView = container
+        panel.contentHasOwnContextMenu = controller.hasOwnContextMenu
+        let widgetID = instance.id
+        panel.contextMenuProvider = { [weak self] in self?.contextMenu?(widgetID) }
         let host = WidgetHost(instanceID: instance.id, descriptor: descriptor, panel: panel,
                               container: container, controller: controller)
         hosts[instance.id] = host
@@ -299,7 +304,9 @@ final class WidgetManager {
         place(host, at: layout.widgets[index])
     }
 
-    private func showSettings(for id: UUID) {
+    func displayName(of id: UUID) -> String? { hosts[id]?.descriptor.displayName }
+
+    func showSettings(for id: UUID) {
         guard let host = hosts[id] else { return }
         settingsPopover?.close()
         let view = WidgetSettingsView(
@@ -310,8 +317,15 @@ final class WidgetManager {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: view)
-        let anchor = host.container.overlay.settingsButton
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        if isEditing {
+            let anchor = host.container.overlay.settingsButton
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        } else {
+            // Outside edit mode the overlay (and its gear) is hidden: anchor to the widget.
+            let bounds = host.container.bounds
+            let corner = NSRect(x: bounds.maxX - 24, y: bounds.maxY - 24, width: 16, height: 16)
+            popover.show(relativeTo: corner, of: host.container, preferredEdge: .maxY)
+        }
         settingsPopover = popover
     }
 

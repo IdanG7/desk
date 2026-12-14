@@ -32,6 +32,7 @@ final class WebChatWidgetController: NSObject, WidgetController, WKNavigationDel
 
     var contentView: NSView { container }
     var preferredFirstResponder: NSView? { webView }
+    var hasOwnContextMenu: Bool { true }
 
     init(context: WidgetContext) {
         self.context = context

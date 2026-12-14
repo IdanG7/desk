@@ -36,6 +36,7 @@ final class ScratchpadWidgetController: NSObject, WidgetController, NSTextViewDe
 
     var contentView: NSView { scrollView }
     var preferredFirstResponder: NSView? { textView }
+    var hasOwnContextMenu: Bool { true }
 
     init(context: WidgetContext) {
         self.context = context

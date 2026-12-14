@@ -29,11 +29,29 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        populate(menu, widget: nil)
+    }
+
+    /// The same menu for a right-click on a widget, with that widget's own items first.
+    func makeContextMenu(forWidget id: UUID) -> NSMenu {
+        let menu = NSMenu()
+        populate(menu, widget: id)
+        return menu
+    }
+
+    private func populate(_ menu: NSMenu, widget: UUID?) {
         menu.removeAllItems()
-        add(engine.isHidden ? "Show desk" : "Hide desk", #selector(toggleVisibility))
-        add("Command Palette…", #selector(showPalette))
+        if let widget, let name = manager.displayName(of: widget) {
+            let settings = add("\(name) Settings…", #selector(widgetSettings(_:)), to: menu)
+            settings.representedObject = widget
+            let remove = add("Remove \(name)", #selector(removeWidget(_:)), to: menu)
+            remove.representedObject = widget
+            menu.addItem(.separator())
+        }
+        add(engine.isHidden ? "Show desk" : "Hide desk", #selector(toggleVisibility), to: menu)
+        add("Command Palette…", #selector(showPalette), to: menu)
         menu.addItem(.separator())
-        add(manager.isEditing ? "Done Editing Layout" : "Edit Layout", #selector(toggleEditing))
+        add(manager.isEditing ? "Done Editing Layout" : "Edit Layout", #selector(toggleEditing), to: menu)
 
         let addItem = NSMenuItem(title: "Add Widget", action: nil, keyEquivalent: "")
         let addMenu = NSMenu()
@@ -50,14 +68,28 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         let settings = menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: "")
         settings.target = NSApp.delegate
-        add("Reload Desktop Layer", #selector(reload))
-        add("Reset Layout…", #selector(resetLayout))
+        add("Reload Desktop Layer", #selector(reload), to: menu)
+        add("Reset Layout…", #selector(resetLayout), to: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     }
 
-    private func add(_ title: String, _ action: Selector) {
-        menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+    @discardableResult
+    private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func widgetSettings(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        manager.showSettings(for: id)
+    }
+
+    @objc private func removeWidget(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        // Deferred: the menu that sent this belongs to the panel being removed.
+        DispatchQueue.main.async { [manager] in manager.removeWidget(id) }
     }
 
     @objc private func toggleVisibility() { engine.setHidden(!engine.isHidden) }

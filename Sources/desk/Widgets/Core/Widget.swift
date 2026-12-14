@@ -20,6 +20,9 @@ protocol WidgetController: AnyObject {
     func removalWarning() -> String?
     /// Widget-specific settings, shown beneath the common ones.
     func makeSettingsView() -> AnyView?
+    /// True when the content shows a context menu of its own on right-click (web pages,
+    /// text). desk's widget menu then needs Option-right-click.
+    var hasOwnContextMenu: Bool { get }
 }
 
 extension WidgetController {
@@ -28,6 +31,7 @@ extension WidgetController {
     func stop() {}
     func removalWarning() -> String? { nil }
     func makeSettingsView() -> AnyView? { nil }
+    var hasOwnContextMenu: Bool { false }
 }
 
 /// Static description of a widget type.

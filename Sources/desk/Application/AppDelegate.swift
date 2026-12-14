@@ -55,7 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.start()
         manager.load()
         if options.startInEditMode { manager.setEditing(true) }
-        statusItem = StatusItemController(engine: engine, manager: manager, services: services)
+        let statusItem = StatusItemController(engine: engine, manager: manager, services: services)
+        self.statusItem = statusItem
+        manager.contextMenu = { [weak statusItem] in statusItem?.makeContextMenu(forWidget: $0) }
         if !options.disableGlobalHotKey, !applyPaletteShortcut() {
             Log.lifecycle.notice("command palette shortcut could not be registered")
         }

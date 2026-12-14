@@ -57,7 +57,22 @@ final class DesktopPanel: NSPanel {
             if !styleMask.contains(.nonactivatingPanel), !NSApp.isActive { NSApp.activate() }
             if !isKeyWindow { makeKey() }
         }
+        if event.type == .rightMouseDown, showsDeskMenu(for: event),
+           let menu = contextMenuProvider?(), let view = contentView {
+            NSMenu.popUpContextMenu(menu, with: event, for: view)
+            return
+        }
         super.sendEvent(event)
+    }
+
+    /// Builds desk's menu for a right-click on this widget.
+    var contextMenuProvider: (() -> NSMenu?)?
+    /// True when the widget's content has a context menu of its own (web pages, text).
+    /// A plain right-click then goes to the content; Option-right-click still shows desk's.
+    var contentHasOwnContextMenu = false
+
+    private func showsDeskMenu(for event: NSEvent) -> Bool {
+        !contentHasOwnContextMenu || event.modifierFlags.contains(.option)
     }
 
     /// Puts the panel back on the desktop layer. Safe to call at any time.

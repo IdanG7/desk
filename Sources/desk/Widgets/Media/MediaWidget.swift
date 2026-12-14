@@ -43,6 +43,7 @@ final class MediaWidgetController: NSObject, WidgetController, WKNavigationDeleg
 
     var contentView: NSView { container }
     var preferredFirstResponder: NSView? { webView ?? playerView ?? addressField }
+    var hasOwnContextMenu: Bool { true }
 
     init(context: WidgetContext) {
         self.context = context
