@@ -52,7 +52,7 @@ final class ApplicationCatalog {
     func icon(for url: URL) -> NSImage {
         if let cached = iconCache[url.path] { return cached }
         if iconCache.count >= Self.iconCacheLimit { iconCache.removeAll(keepingCapacity: true) }
-        let image = NSWorkspace.shared.icon(forFile: url.path)
+        let image = NSWorkspace.shared.icon(forFile: url.resolvingSymlinksInPath().path) // symlinked apps (Safari) would get an alias badge
         iconCache[url.path] = image
         return image
     }

@@ -54,7 +54,7 @@ final class LauncherModel {
     func icon(for tile: LauncherTile) -> NSImage? {
         guard let url = tile.url else { return nil }
         if let icon = icons[url.path] { return icon }
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        let icon = NSWorkspace.shared.icon(forFile: url.resolvingSymlinksInPath().path) // symlinked apps (Safari) would get an alias badge
         icons[url.path] = icon
         return icon
     }
