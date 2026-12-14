@@ -12,6 +12,8 @@ struct LaunchOptions {
     var exitAfterDiagnostics = false
     /// Start in layout edit mode.
     var startInEditMode = false
+    /// Diagnostic: after 2 s, open an SSH tab for the device with this name.
+    var selfTestConnectDevice: String?
     /// Do not register the global palette shortcut (automated runs).
     var disableGlobalHotKey = false
     /// Diagnostic: render each widget's view hierarchy to a PNG in this directory.
@@ -39,6 +41,8 @@ struct LaunchOptions {
                 selfTestTerminalInput = iterator.next()
             case "--edit":
                 startInEditMode = true
+            case "--selftest-connect-device":
+                selfTestConnectDevice = iterator.next()
             case "--no-hotkey":
                 disableGlobalHotKey = true
             case "--exit-after-diagnostics":

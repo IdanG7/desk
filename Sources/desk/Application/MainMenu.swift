@@ -40,6 +40,13 @@ enum MainMenu {
         shell.addItem(withTitle: "Default Text Size", action: #selector(DeskTerminalView.deskDefaultTextSize(_:)), keyEquivalent: "0")
         main.addItem(submenu: shell)
 
+        // After Shell on purpose: ⌘W resolves to the first enabled item, so it closes a
+        // terminal tab when a terminal has focus and a window (settings, editors) otherwise.
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        main.addItem(submenu: window)
+
         return main
     }
 }

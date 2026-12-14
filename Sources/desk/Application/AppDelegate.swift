@@ -162,6 +162,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.services?.terminals.allSessions.first?.view.send(txt: input + "\n")
             }
         }
+        if let name = options.selfTestConnectDevice {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard let services = self?.services,
+                      let device = services.devices.devices.first(where: { $0.name == name }) else { return }
+                services.devices.connect(device.id, services: services)
+            }
+        }
         guard options.diagnosticsFile != nil || options.snapshotDirectory != nil else { return }
         let url = options.diagnosticsFile
         let snapshots = options.snapshotDirectory
@@ -174,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 snapshot.merge(manager.diagnosticsSnapshot()) { current, _ in current }
                 snapshot["terminalSessions"] = services.terminals.allSessions.map { session in
                     ["running": session.isRunning, "pid": Int(session.processID ?? 0), "title": session.title,
+                     "kind": String(describing: session.kind), "state": String(describing: session.state),
                      "appearance": session.view.effectiveAppearance.name.rawValue] as [String: Any]
                 }
                 do {

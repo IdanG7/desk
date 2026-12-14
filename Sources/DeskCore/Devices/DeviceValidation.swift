@@ -201,11 +201,20 @@ public enum DeviceValidator {
     /// beginning with "~/" becomes relative (sshd starts sessions in the home directory),
     /// so no tilde expansion is needed and the whole operand can be quoted. "~" alone
     /// yields nil: there is nothing to change into.
+    static let remoteDirectoryForbidden = CharacterSet(charactersIn: "\\'\"$`!;&|<>(){}*?#")
+
     public static func remoteDirectoryOperand(_ directory: String) -> Result<String?, PathError> {
         if directory.isEmpty || directory == "~" || directory == "~/" { return .success(nil) }
         if directory.utf8.count > maximumPathLength { return .failure(.init(message: "The path is too long.")) }
         if directory.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
             return .failure(.init(message: "The path contains control characters or line breaks."))
+        }
+        // The operand is single-quoted below, which is sufficient for POSIX shells. The
+        // remote *login* shell is not ours to choose, though: fish treats backslash as an
+        // escape inside single quotes, csh expands `!` and `$`. So shell metacharacters
+        // are refused outright rather than trusted to quoting.
+        if directory.unicodeScalars.contains(where: { remoteDirectoryForbidden.contains($0) }) {
+            return .failure(.init(message: "The path may not contain quotes, backslashes or any of $ ` ! ; & | < > ( ) { } * ? #."))
         }
         var path = directory
         if path.hasPrefix("~/") {

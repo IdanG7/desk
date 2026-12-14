@@ -10,7 +10,7 @@ enum DeviceEditor {
         let initial = device ?? Device(name: "New Device", osLabel: "Linux")
         let windowID = "device-editor-\(initial.id.uuidString)"
         AuxiliaryWindow.show(id: windowID, title: isNew ? "New Device" : initial.name,
-                             size: CGSize(width: 480, height: 640)) {
+                             size: CGSize(width: 480, height: 640), keepExistingContent: true) {
             DeviceEditorView(initial: initial, isNew: isNew,
                              onSave: { service.save($0); AuxiliaryWindow.close(id: windowID) },
                              onDelete: { service.delete(initial.id); AuxiliaryWindow.close(id: windowID) },

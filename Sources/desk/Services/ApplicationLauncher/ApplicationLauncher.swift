@@ -10,6 +10,12 @@ enum ApplicationLauncher {
     static func launch(_ url: URL, bundleID: String? = nil, completion: @escaping @MainActor (String?) -> Void = { _ in }) {
         // desk may be the active app (palette, a clicked widget). Under cooperative
         // activation (macOS 14+) explicitly hand activation over to the launched app.
+        // Pins come from the layout file, which is only data: open application bundles and
+        // nothing else, whatever path it names.
+        guard url.pathExtension.lowercased() == "app" else {
+            Task { @MainActor in completion("Not an application") }
+            return
+        }
         if let bundleID { NSApp.yieldActivation(toApplicationWithBundleIdentifier: bundleID) }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true

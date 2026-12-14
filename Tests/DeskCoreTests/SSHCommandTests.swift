@@ -216,18 +216,29 @@ import Testing
     @Test func remoteDirectoryQuotingNeutralisesShellSyntax() throws {
         let cases: [(String, String)] = [
             ("/a b", "'/a b'"),
-            ("/it's", #"'/it'\''s'"#),
-            ("/$(rm -rf ~)", "'/$(rm -rf ~)'"),
-            ("/`id`", "'/`id`'"),
-            ("/a;b&&c|d", "'/a;b&&c|d'"),
-            ("/${HOME}", "'/${HOME}'"),
-            ("/'; exec sh; '", #"'/'\''; exec sh; '\'''"#),
+            ("/srv/app-1.2_x", "'/srv/app-1.2_x'"),
             ("-rf", "'./-rf'"),
             ("~/my dir", "'my dir'"),
         ]
         for (input, expected) in cases {
             #expect(DeviceValidator.remoteDirectoryOperand(input) == .success(expected))
         }
+    }
+
+    /// Quoting alone is only safe for POSIX login shells (fish and csh parse single
+    /// quotes differently), so shell syntax is rejected instead of quoted.
+    @Test func remoteDirectoryRejectsShellMetacharacters() {
+        for bad in ["/it's", "/$(rm -rf ~)", "/`id`", "/a;b", "/a&&b", "/a|b", "/${HOME}", "/'; exec sh; '",
+                    #"\'; touch PWNED; #"#, #"/a\b"#, #"/a"b"#, "/a!b", "/a>b", "/a<b", "/(a)", "/{a}", "/a*", "/a?", "/a#b"] {
+            if case .success = DeviceValidator.remoteDirectoryOperand(bad) {
+                Issue.record("accepted \(bad)")
+            }
+            #expect(isInvalid(Device(name: "x", osLabel: "Linux", host: "h", remoteDirectory: bad), field: .remoteDirectory))
+        }
+    }
+
+    @Test func posixQuoteStillEscapesSingleQuotes() {
+        #expect(POSIXShell.quote("it's") == #"'it'\''s'"#)
     }
 
     @Test func remoteDirectoryRejectsControlCharacters() {

@@ -43,6 +43,9 @@ final class TerminalSession: Identifiable, LocalProcessTerminalViewDelegate {
     @ObservationIgnored private let launch: ProcessLaunch
     @ObservationIgnored private let baseTitle: String
     @ObservationIgnored private var closeRequested = false
+    /// Strong reference: the view holds its delegate weakly.
+    @ObservationIgnored private var delegateGuard: TerminalDelegateGuard?
+    static let maximumTitleLength = 80
     /// Called once when the process has ended. `userInitiated` is true after `close()`.
     @ObservationIgnored var onEnd: ((_ session: TerminalSession, _ userInitiated: Bool) -> Void)?
 
@@ -51,8 +54,14 @@ final class TerminalSession: Identifiable, LocalProcessTerminalViewDelegate {
         self.kind = kind
         self.title = title
         self.baseTitle = title
-        view = DeskTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
+        // DECRQCRA lets a program read screen contents back through checksums; SwiftTerm
+        // enables it in debug builds. Never wanted here.
+        var options = TerminalOptions.default
+        options.enableRectangularAreaChecksum = false
+        view = DeskTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 400), font: nil, options: options)
         view.processDelegate = self
+        delegateGuard = TerminalDelegateGuard(view: view)
+        view.terminalDelegate = delegateGuard
         apply(appearance)
     }
 
@@ -119,8 +128,18 @@ final class TerminalSession: Identifiable, LocalProcessTerminalViewDelegate {
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.title = trimmed.isEmpty ? baseTitle : trimmed
+        // The title is set by whatever runs in the terminal, including a remote host.
+        // An SSH tab therefore always leads with the device name, so it cannot be made
+        // to look like a local shell.
+        let cleaned = String(String.UnicodeScalarView(
+            title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+        let trimmed = String(cleaned.trimmingCharacters(in: .whitespaces).prefix(Self.maximumTitleLength))
+        switch kind {
+        case .shell:
+            self.title = trimmed.isEmpty ? baseTitle : trimmed
+        case .ssh:
+            self.title = trimmed.isEmpty || trimmed == baseTitle ? baseTitle : "\(baseTitle) — \(trimmed)"
+        }
     }
 
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}

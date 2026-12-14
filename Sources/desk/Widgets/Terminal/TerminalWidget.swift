@@ -111,10 +111,16 @@ final class TerminalWidgetController: WidgetController {
 
     /// Makes this terminal's panel key and puts the cursor in the selected tab.
     func focus() {
-        guard let view = tabs.selected?.view, let window = view.window else { return }
+        // Use the widget's own window: a tab that was just added is parented by
+        // SwiftUI on a later update pass, so its terminal view has no window yet.
+        guard let window = contentView.window else { return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(view)
+        if let view = tabs.selected?.view, view.window === window {
+            window.makeFirstResponder(view)
+        } else {
+            tabs.focusRequests += 1
+        }
     }
 
     private func focusSelected() {
@@ -136,7 +142,7 @@ struct TerminalWidgetView: View {
         VStack(spacing: 0) {
             tabBar
             if let session = tabs.selected {
-                TerminalHostView(session: session)
+                TerminalHostView(session: session, focusRequests: tabs.focusRequests)
                     .padding(.horizontal, 6)
                     .padding(.bottom, 6)
             } else {
@@ -222,26 +228,34 @@ private struct TerminalTabChip: View {
 /// only parents it, so SwiftUI updates never recreate the terminal or its process.
 private struct TerminalHostView: NSViewRepresentable {
     let session: TerminalSession
+    /// Bumped by the controller to ask that the shown terminal take keyboard focus.
+    let focusRequests: Int
 
     func makeNSView(context: Context) -> TerminalContainerView { TerminalContainerView() }
 
     func updateNSView(_ container: TerminalContainerView, context: Context) {
-        container.show(session.view)
+        container.show(session.view, focusRequests: focusRequests)
     }
 }
 
 final class TerminalContainerView: NSView {
     private weak var hosted: NSView?
+    private var servedFocusRequests = 0
 
-    func show(_ view: NSView) {
-        guard hosted !== view else { return }
+    func show(_ view: NSView, focusRequests: Int) {
+        let focusRequested = focusRequests != servedFocusRequests
+        servedFocusRequests = focusRequests
+        guard hosted !== view else {
+            if focusRequested { window?.makeFirstResponder(view) }
+            return
+        }
         let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: self) ?? false
         hosted?.removeFromSuperview()
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
         addSubview(view)
         hosted = view
-        if hadFocus || window?.firstResponder === window { window?.makeFirstResponder(view) }
+        if focusRequested || hadFocus || window?.firstResponder === window { window?.makeFirstResponder(view) }
     }
 }
 

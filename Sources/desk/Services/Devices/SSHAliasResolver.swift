@@ -59,6 +59,12 @@ private final class AliasLookup: Sendable {
     init(arguments: [String], timeout: Duration) {
         process.executableURL = URL(fileURLWithPath: SSHCommand.executablePath)
         process.arguments = arguments
+        // Terminal children are started with forkpty + exec, which inherits every
+        // descriptor not marked close-on-exec. An inherited write end would keep this
+        // pipe open and the lookup would never see end-of-file.
+        for handle in [stdout.fileHandleForReading, stdout.fileHandleForWriting] {
+            _ = fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC)
+        }
         process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.standardOutput = stdout

@@ -127,6 +127,8 @@ final class WidgetManager {
     func addWidget(typeID: String) -> UUID? {
         guard let descriptor = registry.descriptor(for: typeID),
               let screen = NSScreen.primary else { return nil }
+        // A widget added while desk is hidden (e.g. from the palette) must be seen.
+        if engine.isHidden { engine.setHidden(false) }
         let visible = DisplayGeometry.local(fromGlobal: screen.visibleFrame, displayFrame: screen.frame)
         var frame = Placement.centered(size: descriptor.defaultSize, in: visible)
         // Cascade so repeated additions do not stack exactly.
@@ -169,7 +171,9 @@ final class WidgetManager {
             engine.remove(host.panel)
         }
         hosts.removeAll()
-        layout = makeDefaultLayout()
+        settingsPopover?.close()
+        let previousIDs = Dictionary(grouping: layout.widgets, by: \.type).mapValues { $0.map(\.id) }
+        layout = makeDefaultLayout(reusing: previousIDs)
         for instance in layout.widgets { instantiate(instance) }
         saveNow()
     }
@@ -191,16 +195,19 @@ final class WidgetManager {
     }
 
     private func showToolbar() {
-        guard let screen = NSScreen.primary else { return }
-        let size = CGSize(width: 430, height: 44)
-        let visible = screen.visibleFrame
-        let frame = NSRect(x: (visible.midX - size.width / 2).rounded(), y: visible.maxY - size.height - 12,
-                           width: size.width, height: size.height)
+        guard let frame = toolbarFrame() else { return }
         let panel = engine.makePanel(frame: frame)
         let container = WidgetContainerView(content: FirstMouseHostingView.fixed(EditToolbarView(manager: self)))
         panel.contentView = container
         toolbarPanel = panel
         engine.show(panel)
+    }
+
+    private func toolbarFrame() -> NSRect? {
+        guard let visible = NSScreen.primary?.visibleFrame else { return nil }
+        let size = CGSize(width: 430, height: 44)
+        return NSRect(x: (visible.midX - size.width / 2).rounded(), y: visible.maxY - size.height - 12,
+                      width: size.width, height: size.height)
     }
 
     // MARK: - Placement
@@ -210,6 +217,7 @@ final class WidgetManager {
         for instance in layout.widgets {
             if let host = hosts[instance.id] { place(host, at: instance) }
         }
+        if let toolbarPanel, let frame = toolbarFrame() { toolbarPanel.setFrame(frame, display: true) }
     }
 
     private func place(_ host: WidgetHost, at instance: WidgetInstance) {
@@ -250,7 +258,11 @@ final class WidgetManager {
         let id = host.instanceID
         let overlay = host.container.overlay
         overlay.onDragBegan = { [weak self, weak host] in
-            host?.dragStartFrame = self?.instance(id)?.frame
+            // Start from where the panel actually is. The stored frame can differ: panels
+            // are clamped to the visible area without rewriting the layout.
+            guard let self, let host,
+                  let screen = self.engine.screen(forDisplayUUID: self.instance(id)?.displayUUID) else { return }
+            host.dragStartFrame = DisplayGeometry.local(fromGlobal: host.panel.frame, displayFrame: screen.frame)
         }
         overlay.onDrag = { [weak self] region, translation in
             self?.applyDrag(to: id, region: region, translation: translation)
@@ -259,7 +271,10 @@ final class WidgetManager {
             host?.dragStartFrame = nil
             self?.saveSoon()
         }
-        overlay.onRemove = { [weak self] in self?.removeWidget(id) }
+        // Deferred: removing the widget frees the button whose action is still on the stack.
+        overlay.onRemove = { [weak self] in
+            DispatchQueue.main.async { self?.removeWidget(id) }
+        }
         overlay.onSettings = { [weak self] in self?.showSettings(for: id) }
     }
 
@@ -299,7 +314,7 @@ final class WidgetManager {
 
     /// First-launch arrangement, built only from widget types that are registered.
     /// The right-hand column is left free: that is where Apple's desktop widgets usually are.
-    private func makeDefaultLayout() -> DeskLayout {
+    private func makeDefaultLayout(reusing: [String: [UUID]] = [:]) -> DeskLayout {
         let slots: [(type: String, frame: CGRect)] = [
             ("clock", CGRect(x: 24, y: 52, width: 320, height: 110)),
             ("terminal", CGRect(x: 24, y: 176, width: 720, height: 440)),
@@ -308,10 +323,21 @@ final class WidgetManager {
             ("scratchpad", CGRect(x: 24, y: 632, width: 440, height: 220)),
             ("launcher", CGRect(x: 480, y: 632, width: 264, height: 220)),
         ]
+        // Fit the slots to the actual screen so that stored frames match what is shown.
+        let visible = NSScreen.primary.map {
+            DisplayGeometry.local(fromGlobal: $0.visibleFrame, displayFrame: $0.frame)
+        }
+        var reusable = reusing
         let widgets = slots.compactMap { slot -> WidgetInstance? in
             guard let descriptor = registry.descriptor(for: slot.type) else { return nil }
             let size = Grid.constrain(slot.frame.size, minimum: descriptor.minimumSize, maximum: descriptor.maximumSize)
-            return WidgetInstance(type: slot.type, frame: CGRect(origin: slot.frame.origin, size: size),
+            var frame = CGRect(origin: slot.frame.origin, size: size)
+            if let visible { frame = Placement.clamp(frame, to: visible) }
+            // Keep instance ids across a reset: data stored per instance (scratchpad
+            // text) must stay attached to the widget that replaces it.
+            let id = reusable[slot.type]?.first ?? UUID()
+            reusable[slot.type]?.removeFirst()
+            return WidgetInstance(id: id, type: slot.type, frame: frame,
                                   backgroundOpacity: descriptor.defaultBackgroundOpacity)
         }
         return DeskLayout(name: layoutName, widgets: widgets)

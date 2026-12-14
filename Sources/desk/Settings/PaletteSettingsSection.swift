@@ -13,6 +13,7 @@ struct PaletteSettingsSection: View {
     @State private var recording = false
     @State private var message: String?
     @State private var monitor: Any?
+    @State private var resignObserver: NSObjectProtocol?
 
     private var combination: HotKeyCombination { store.settings.paletteHotKey }
 
@@ -46,7 +47,14 @@ struct PaletteSettingsSection: View {
         if recording { stopRecording(); return }
         recording = true
         message = nil
+        // Only keys typed into the settings window are candidates; without this the
+        // monitor would swallow typing in terminals and scratchpads while recording.
+        let settingsWindow = NSApp.keyWindow
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: settingsWindow, queue: .main
+        ) { _ in MainActor.assumeIsolated { stopRecording() } }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window === settingsWindow else { return event }
             // Escape cancels; anything else is taken as the new shortcut.
             if event.keyCode == 0x35, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty {
                 stopRecording()
@@ -67,6 +75,8 @@ struct PaletteSettingsSection: View {
     private func stopRecording() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
         recording = false
     }
 

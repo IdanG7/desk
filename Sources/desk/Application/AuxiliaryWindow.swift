@@ -11,7 +11,16 @@ enum AuxiliaryWindow {
 
     /// Shows the window identified by `id`, creating it on first use. Showing an
     /// already-open window replaces its content and brings it forward.
-    static func show<Content: View>(id: String, title: String, size: CGSize, @ViewBuilder content: () -> Content) {
+    ///
+    /// - Parameter keepExistingContent: when the window is already open, only bring it
+    ///   forward. Use for editors, where replacing the content would discard unsaved input.
+    static func show<Content: View>(id: String, title: String, size: CGSize, keepExistingContent: Bool = false,
+                                    @ViewBuilder content: () -> Content) {
+        if keepExistingContent, let existing = windows[id] {
+            NSApp.activate()
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
         let controller = NSHostingController(rootView: content())
         let window: NSWindow
         if let existing = windows[id] {

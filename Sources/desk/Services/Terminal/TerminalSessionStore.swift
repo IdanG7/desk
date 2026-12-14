@@ -7,6 +7,9 @@ import Observation
 final class TerminalTabs {
     private(set) var sessions: [TerminalSession] = []
     var selectedID: TerminalSession.ID?
+    /// Incremented to ask the hosting view to give the selected terminal keyboard focus
+    /// once it is on screen.
+    var focusRequests = 0
 
     var selected: TerminalSession? {
         sessions.first { $0.id == selectedID } ?? sessions.first
@@ -43,10 +46,12 @@ final class TerminalTabs {
     }
 
     private func sessionEnded(_ session: TerminalSession, userInitiated: Bool) {
-        // A shell the user closed or exited cleanly just goes away. Anything else — a
-        // failed ssh, a crashed command — stays on screen so its output can be read.
-        let cleanShellExit = session.kind == .shell && session.state == .exited(code: 0)
-        if userInitiated || cleanShellExit {
+        // A shell that exits just goes away, whatever its status: `exit`/Ctrl-D returns the
+        // status of the last command. Anything else — a failed ssh, a command that could
+        // not start — stays on screen so its output can be read.
+        var shellExited = false
+        if session.kind == .shell, case .exited = session.state { shellExited = true }
+        if userInitiated || shellExited {
             remove(session)
         } else {
             let status: String
