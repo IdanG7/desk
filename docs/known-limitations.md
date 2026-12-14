@@ -57,3 +57,6 @@ No interactive GUI behaviour has been observed by a person. Everything marked *N
 - desk is an accessory app, so the menu bar keeps showing the previous app's menus while a
   widget has keyboard focus. desk's shortcuts (⌘T, ⌘W, ⌘E, ⌘, , ⌘Q…) still work.
 - Menu-bar managers that collapse status items can hide desk's menu bar item.
+- AI Chat widget: each one runs WebKit helper processes (roughly 500 MB for claude.ai).
+  Sign-in inside the widget has not been tested; "Sign in with Google" may be refused.
+  Voice input is unavailable (microphone requests are denied).

@@ -97,3 +97,18 @@ Saving a device with a host publishes a `Host` alias so `ssh <alias>` works outs
 - Alias names are derived from the device name and restricted to `[a-z0-9-]`; devices
   that fail validation, or that already use an alias from the user's config, get none.
 - Runs with `DESK_DATA_DIR` set never touch `~/.ssh` (`DESK_SSH_DIR` redirects it).
+
+## Web chat widget
+
+The AI Chat widget shows claude.ai or chatgpt.com in a `WKWebView`. It is remote web
+content, the only place desk renders any.
+
+- No script bridge: desk injects no scripts and exposes no message handlers.
+- Top-level navigation is limited to the provider's domains and common sign-in hosts
+  (`WebChatPolicy`, unit tested). Other https links open in the default browser; non-web
+  schemes are refused.
+- Camera and microphone requests are denied. File attachment uses the system open panel.
+- Cookies are in desk's own WebKit data store (`~/Library/WebKit/local.desk`), not Safari's.
+  desk never reads them.
+- The user agent carries a Safari version token, because the sites refuse sign-in to
+  embedded views.

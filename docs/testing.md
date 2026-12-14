@@ -125,6 +125,16 @@ this Mac); ⌘E and ⌘, work as alternatives while a widget is focused.
 | D-7 | Configure a wrong port or a powered-off machine | "SSH unreachable" (never "offline"); checks back off | Partial: closed port shows "SSH unreachable"; back-off not watched |
 | D-8 | Leave it running 10 minutes with a device configured | Checks happen about once a minute; no CPU or fan activity | Not tested |
 
+### AI Chat widget
+
+| ID | Step | Expected | Result |
+|----|------|----------|--------|
+| C-1 | Launch with an AI Chat widget | claude.ai loads | Partial: load of claude.ai confirmed in the log; page not seen on screen |
+| C-2 | Sign in (email code, passkey, Google) | Signed in; still signed in after relaunch | Not tested |
+| C-3 | Send a message; paste with ⌘V; attach a file | Work | Not tested |
+| C-4 | Click a link in an answer | Opens in the default browser | Not tested |
+| C-5 | Gear › switch to ChatGPT; change zoom | Site changes; zoom applies | Not tested |
+
 ### Command palette and settings
 
 | ID | Steps | Expected | Result |

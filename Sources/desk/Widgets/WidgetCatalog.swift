@@ -8,5 +8,6 @@ enum WidgetCatalog {
         registry.register(SystemMonitorWidgetController.descriptor)
         registry.register(LauncherWidgetController.descriptor)
         registry.register(DevicesWidgetController.descriptor)
+        registry.register(WebChatWidgetController.descriptor)
     }
 }
