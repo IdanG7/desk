@@ -279,6 +279,12 @@ final class PalettePanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     override func cancelOperation(_ sender: Any?) { onCancel?() }
+
+    /// See `MenuRoutingWindow`: lets ⌘V / ⌘A / ⌘C work in the search field.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+    }
 }
 
 /// Search field without bezel or focus ring.

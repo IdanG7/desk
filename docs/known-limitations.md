@@ -54,3 +54,6 @@ No interactive GUI behaviour has been observed by a person. Everything marked *N
 - Requires network access for the first `swift build` (fetches SwiftTerm).
 - `swift test` must be run through `scripts/test.sh`.
 - The app is ad-hoc signed and not notarised: fine for a locally built app, not distributable.
+- desk is an accessory app, so the menu bar keeps showing the previous app's menus while a
+  widget has keyboard focus. desk's shortcuts (⌘T, ⌘W, ⌘E, ⌘, , ⌘Q…) still work.
+- Menu-bar managers that collapse status items can hide desk's menu bar item.

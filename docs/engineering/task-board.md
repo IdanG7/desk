@@ -8,7 +8,7 @@ Subagent commit trailers name the model that wrote the code.
 
 | ID    | Objective | Owner | Status |
 |-------|-----------|-------|--------|
-| P6-M1 | Run the manual matrix in `docs/testing.md` and record results | User | todo |
+| P6-M1 | Run the rest of the manual matrix in `docs/testing.md` (partly done on screen by the lead, 2026-12-14) | User | active |
 | P6-F1 | Fix failures from P6-M1; decide activating vs non-activating panels (ADR 0001) | Lead + platform agent | blocked on P6-M1 |
 | P6-T1 | Move drag pipeline / default layout / tab logic into DeskCore and test them | implementation agent | todo |
 | P6-D1 | Multi-display: per-display placement UI, hot-plug tests | platform + implementation | todo |
@@ -32,6 +32,7 @@ Subagent commit trailers name the model that wrote the code.
 | P4-W4 | Launcher + command palette + hot key | Swift Implementation | opus / medium | done, merged |
 | P5-I1 | Settings, login item, desktop integration info, icon | Lead | fable | done |
 | P4-Q2 | Correctness review of integrated build | Independent Code Review | opus / high | done — `reviews/P4-reviews.md`, High/Medium fixed |
+| P6-V1 | On-screen validation with synthetic input; four defects fixed | Lead | fable | done — `docs/testing.md` |
 | P4-S1 | Security review | Security | opus / high | done — `reviews/P4-reviews.md`, High/Medium fixed |
 
 Not instantiated: a separate Architecture agent (the lead made the architecture decisions from the

@@ -35,6 +35,7 @@ side only with different data directories (the instance lock lives in the data d
 | `--snapshot-dir <abs path>` | after 4 s render each widget to a PNG (in-process; no blur, no terminal text) |
 | `--exit-after-diagnostics` | quit after the two above |
 | `--edit` | start in layout edit mode |
+| `--trace-focus <file>` | append activation, key-window and Command-key events to a file |
 | `--no-hotkey` | do not register the global palette shortcut |
 | `--selftest-connect-device <name>` | after 2 s open an SSH tab for the named device |
 | `--selftest-terminal-input <text>` | type `<text>` + Return into the first terminal session after 2 s |

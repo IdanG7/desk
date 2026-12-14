@@ -13,6 +13,20 @@ final class DeskTerminalView: LocalProcessTerminalView {
     /// Deliver the click that focuses desk to the terminal as well.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// SwiftTerm's validation rejects every action it does not know, which would
+    /// disable the whole Shell menu (and its key equivalents).
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(deskNewTab(_:)), #selector(deskCloseTab(_:)),
+             #selector(deskNextTab(_:)), #selector(deskPreviousTab(_:)),
+             #selector(deskBiggerText(_:)), #selector(deskSmallerText(_:)),
+             #selector(deskDefaultTextSize(_:)):
+            return true
+        default:
+            return super.validateUserInterfaceItem(item)
+        }
+    }
+
     @objc func deskNewTab(_ sender: Any?) { onCommand?(.newTab) }
     @objc func deskCloseTab(_ sender: Any?) { onCommand?(.closeTab) }
     @objc func deskNextTab(_ sender: Any?) { onCommand?(.nextTab) }

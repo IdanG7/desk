@@ -39,40 +39,61 @@ The idle figure was taken while desk's Space was not visible; repeat it with the
 Nobody has run these yet. Mark each **Passed / Failed / Not tested / Blocked**.
 Start with `scripts/run.sh`. If anything traps you: menu bar grid icon › Quit, or `scripts/stop.sh`.
 
+
+### On-screen session, 2026-12-14
+
+Results marked other than "Not tested" below were observed by the lead session driving the
+real desktop with synthetic mouse and keyboard events and reading screenshots (macOS 26.6,
+one built-in display, Finder icons hidden, Stage Manager off). Synthetic input is not a
+person at the keyboard: gestures, IME, and anything timing-sensitive remain untested.
+
+Defects found and fixed in that session (each re-tested on screen afterwards):
+
+1. No Command-key shortcut worked in any desk window (⌘T, ⌘W, ⌘V in the device editor…).
+   Two causes: SwiftTerm's menu validation rejected desk's Shell actions, and an accessory
+   app's windows are not offered the main menu's key equivalents. Windows now route them.
+2. Clicking an empty scratchpad focused nothing; typing went to the previously focused widget.
+3. A click on a widget did not always activate desk or make the panel key (seen once right
+   after launch). Panels now claim focus on mouse-down.
+4. `scripts/run.sh` could fail with LaunchServices error -600 when relaunching; it now retries.
+
+Also observed: the menu bar item can be hidden by a menu-bar manager (it was off-screen on
+this Mac); ⌘E and ⌘, work as alternatives while a widget is focused.
+
 ### Desktop layer
 
 | ID | Steps | Expected | Result |
 |----|-------|----------|--------|
-| M-1 | Launch; go to a normal (non-fullscreen) desktop Space | Six widgets visible on the wallpaper | Not tested |
-| M-2 | Open any app window and drag it over the widgets | App window is above desk everywhere | Not tested |
-| M-3 | Click the system monitor, then the launcher's + tile | Clicks register on first click | Not tested |
-| M-4 | Click in the terminal and type `ls` ↩ | Input goes to the shell; menu bar shows desk's menus | Not tested |
+| M-1 | Launch; go to a normal (non-fullscreen) desktop Space | Six widgets visible on the wallpaper | Pass (observed) |
+| M-2 | Open any app window and drag it over the widgets | App window is above desk everywhere | Pass (System Settings and a Finder window stayed above) |
+| M-3 | Click the system monitor, then the launcher's + tile | Clicks register on first click | Pass for Devices "Set up" and terminal "+"; launcher tile not tried |
+| M-4 | Click in the terminal and type `ls` ↩ | Input goes to the shell; menu bar shows desk's menus | Pass for input. The menu bar keeps the previous app's menus: accessory apps have none (expectation was wrong) |
 | M-5 | ⌘-Tab to another app and back to typing there | desk is not in the ⌘-Tab list; other app works normally | Not tested |
-| M-6 | Click empty wallpaper between widgets | Behaves as without desk (click-to-reveal if enabled) | Not tested |
+| M-6 | Click empty wallpaper between widgets | Behaves as without desk (click-to-reveal if enabled) | Pass (click-to-reveal triggered as usual) |
 | M-7 | Mission Control (⌃↑), then leave it | Widgets stay on the desktop, are not shown as windows | Not tested |
 | M-8 | Switch Spaces left/right | Widgets present on every desktop Space | Not tested |
 | M-9 | Enter and leave a fullscreen app | Widgets absent in the fullscreen Space, intact afterwards | Not tested |
-| M-10 | Show Desktop (F11 or spread gesture) | App windows slide away, widgets stay | Not tested |
+| M-10 | Show Desktop (F11 or spread gesture) | App windows slide away, widgets stay | Partial: with click-wallpaper reveal, widgets stay. F11 is not bound on this Mac; gesture not tried |
 | M-11 | Stage Manager on | Widgets visible and clickable | Not tested |
 | M-12 | Lock and unlock; sleep and wake | Widgets in place; clock correct; terminal sessions alive | Not tested |
 | M-13 | Menu bar › Hide desk, then Show desk; also hide, then open desk.app again | Widgets disappear / return | Not tested |
-| M-14 | With Show Desktop active, click a widget, then type in the terminal | Note whether windows come back. If they do, try `scripts/run.sh -- --nonactivating` and compare | Not tested |
+| M-14 | With Show Desktop active, click a widget, then type in the terminal | Note whether windows come back. If they do, try `scripts/run.sh -- --nonactivating` and compare | Observed with click-wallpaper reveal: clicking widgets and typing does not end the reveal (activating panels) |
 | M-15 | In another app press ⌘⌥H (Hide Others) | Widgets stay | Not tested |
 | M-16 | Overlap a desk widget with an Apple desktop widget (if you use them) | Apple's widget is on top | Not tested |
 | M-17 | Connect / disconnect an external display | Widgets stay reachable on the built-in display | Not tested |
-| M-18 | Quit from the menu bar; quit with ⌘Q while desk is active | desk exits; desktop is the ordinary one | Not tested |
+| M-18 | Quit from the menu bar; quit with ⌘Q while desk is active | desk exits; desktop is the ordinary one | Pass for ⌘Q (no shells left behind); menu bar Quit not tried |
 
 ### Terminal
 
 | ID | Steps | Expected | Result |
 |----|-------|----------|--------|
-| T-1 | Run `vim`, `top`, `tmux` (if installed), `python3` | Full-screen apps draw and respond correctly | Not tested |
-| T-2 | Select text with the mouse, ⌘C, ⌘V | Copy and paste work | Not tested |
-| T-3 | ⌘T twice, ⌘⇧[ and ⌘⇧], click tabs, ⌘W | Tabs switch; running programs keep running in background tabs | Not tested |
+| T-1 | Run `vim`, `top`, `tmux` (if installed), `python3` | Full-screen apps draw and respond correctly | Pass for `vim`; others not tried |
+| T-2 | Select text with the mouse, ⌘C, ⌘V | Copy and paste work | Partial: ⌘V pass; mouse selection and ⌘C not tried |
+| T-3 | ⌘T twice, ⌘⇧[ and ⌘⇧], click tabs, ⌘W | Tabs switch; running programs keep running in background tabs | Partial: ⌘T, ⌘W, "+" pass (after fix 1 below); tab switching keys not tried |
 | T-4 | Start `top`, enter Edit Layout, resize the terminal, Done | `top` reflows; session uninterrupted | Not tested |
-| T-5 | ⌘+ / ⌘− / ⌘0 | Text size changes and persists after restart | Not tested |
+| T-5 | ⌘+ / ⌘− / ⌘0 | Text size changes and persists after restart | Partial: ⌘+ and ⌘0 pass; persistence not checked |
 | T-6 | Type `exit` in the last tab | Tab closes; "No sessions" with a New Shell button | Not tested |
-| T-7 | Run `sleep 100`, press Ctrl-C | Interrupted | Not tested |
+| T-7 | Run `sleep 100`, press Ctrl-C | Interrupted | Pass (exit status 130) |
 | T-8 | Remove the terminal widget in edit mode while a session runs | Confirmation is shown; processes end after confirming | Not tested |
 | T-9 | Run `claude` or another TUI you use daily | Works as in your usual terminal | Not tested |
 
@@ -80,37 +101,37 @@ Start with `scripts/run.sh`. If anything traps you: menu bar grid icon › Quit,
 
 | ID | Steps | Expected | Result |
 |----|-------|----------|--------|
-| W-1 | Menu bar › Edit Layout; drag a widget; drag each edge and corner | Moves/resizes, snaps to 10 pt grid, respects minimum size, stays on screen | Not tested |
+| W-1 | Menu bar › Edit Layout; drag a widget; drag each edge and corner | Moves/resizes, snaps to 10 pt grid, respects minimum size, stays on screen | Partial: move, corner resize and snapping pass; edges, minimum size, screen bounds not tried |
 | W-2 | Toggle Snap in the edit toolbar and drag again | Free positioning | Not tested |
 | W-3 | Gear on a widget: change background opacity; change a widget option | Applies live | Not tested |
 | W-4 | Add Widget › Scratchpad (twice), type different text in each | Independent notes | Not tested |
-| W-5 | Quit and relaunch | Positions, sizes, options and both notes restored | Not tested |
+| W-5 | Quit and relaunch | Positions, sizes, options and both notes restored | Partial: position, size and one note restored |
 | W-6 | In normal mode try to drag a widget | It does not move; terminal selection works instead | Not tested |
 | W-7 | Clock: wait for a minute boundary; toggle seconds and 24-hour in settings | Correct time, updates on the boundary | Not tested |
 | W-8 | Launcher: + to add apps, click to launch, right-click to remove / reorder | Works | Not tested |
-| W-9 | Scratchpad: type, undo (⌘Z), find (⌘F) | Work; typing does not reach the terminal | Not tested |
+| W-9 | Scratchpad: type, undo (⌘Z), find (⌘F) | Work; typing does not reach the terminal | Partial: typing pass (after fix 2 below); undo and find not tried |
 | W-10 | Menu bar › Reset Layout… | Confirmation, then default layout | Not tested |
 
 ### Devices and SSH
 
 | ID | Steps | Expected | Result |
 |----|-------|----------|--------|
-| D-1 | Fresh start | Three devices, each "Not configured", SSH unavailable | Not tested |
-| D-2 | Set up the Raspberry Pi with its real host and user; Save | State becomes "SSH reachable" or "SSH unreachable" with a reason and a time | Not tested |
+| D-1 | Fresh start | Three devices, each "Not configured", SSH unavailable | Pass |
+| D-2 | Set up the Raspberry Pi with its real host and user; Save | State becomes "SSH reachable" or "SSH unreachable" with a reason and a time | Pass with host 127.0.0.1 ("SSH unreachable · just now"); no real device used |
 | D-3 | First LAN check | macOS may ask for Local Network access for desk; allow it | Not tested |
-| D-4 | Click SSH | New terminal tab running `ssh`; password / passphrase / host-key prompts appear there | Not tested |
+| D-4 | Click SSH | New terminal tab running `ssh`; password / passphrase / host-key prompts appear there | Pass: new tab "Raspberry Pi", `ssh` printed "Connection refused", terminal focused |
 | D-5 | Configure a device with only an `~/.ssh/config` alias | Reachability resolves through `ssh -G`; SSH connects with your config | Not tested |
 | D-6 | Enter an invalid host (`-oProxyCommand=x`, `a b`) | Rejected with a message; SSH disabled | Not tested |
-| D-7 | Configure a wrong port or a powered-off machine | "SSH unreachable" (never "offline"); checks back off | Not tested |
+| D-7 | Configure a wrong port or a powered-off machine | "SSH unreachable" (never "offline"); checks back off | Partial: closed port shows "SSH unreachable"; back-off not watched |
 | D-8 | Leave it running 10 minutes with a device configured | Checks happen about once a minute; no CPU or fan activity | Not tested |
 
 ### Command palette and settings
 
 | ID | Steps | Expected | Result |
 |----|-------|----------|--------|
-| P-1 | Press ⌃⌥Space in another app | Palette appears with the cursor in the field | Not tested |
-| P-2 | Type part of an app name, ↩ | App launches and comes to the front | Not tested |
-| P-3 | Esc | Palette closes; the previous app has focus again | Not tested |
+| P-1 | Press ⌃⌥Space in another app | Palette appears with the cursor in the field | Pass with desk focused; not tried from another app |
+| P-2 | Type part of an app name, ↩ | App launches and comes to the front | Partial: results appear for "safari"; not launched |
+| P-3 | Esc | Palette closes; the previous app has focus again | Pass (focus returned to the terminal) |
 | P-4 | "SSH to …", "Add Clock", "Edit Layout", "New Terminal Tab" | Each does what it says | Not tested |
 | P-5 | Settings › change the shortcut; try one that is taken | New shortcut works; a taken one is refused with a message | Not tested |
 | P-6 | Settings › Launch desk at login, then log out and in | desk starts (uses `SMAppService`; untested with an ad-hoc signed build) | Not tested |

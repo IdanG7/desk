@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.options = options
     }
 
+    private var focusTracer: FocusTracer?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let paths = AppPaths.standard()
         guard instanceLock.acquire(in: paths.root) else {
@@ -29,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         NSApp.mainMenu = MainMenu.make()
         installSignalHandlers()
+        if let url = options.focusTraceFile { focusTracer = FocusTracer(url: url) }
 
         let settings = SettingsStore(paths: paths)
         self.settings = settings

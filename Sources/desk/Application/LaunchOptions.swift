@@ -22,6 +22,8 @@ struct LaunchOptions {
     var snapshotDirectory: URL?
     /// Diagnostic: text typed into the first terminal session shortly after launch.
     var selfTestTerminalInput: String?
+    /// Diagnostic: append activation / key-window / Command-key events to this file.
+    var focusTraceFile: URL?
 
     init(arguments: [String]) {
         var iterator = arguments.dropFirst().makeIterator()
@@ -39,6 +41,8 @@ struct LaunchOptions {
                 }
             case "--selftest-terminal-input":
                 selfTestTerminalInput = iterator.next()
+            case "--trace-focus":
+                if let path = iterator.next(), path.hasPrefix("/") { focusTraceFile = URL(fileURLWithPath: path) }
             case "--edit":
                 startInEditMode = true
             case "--selftest-connect-device":

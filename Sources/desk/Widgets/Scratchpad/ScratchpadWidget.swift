@@ -147,6 +147,17 @@ final class ScratchpadWidgetController: NSObject, WidgetController, NSTextViewDe
 /// Accepts the click that activates the panel so the first click places the caret.
 final class ScratchpadScrollView: NSScrollView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Keep the text view at least as tall as the visible area. Otherwise a short note
+    /// leaves most of the widget as bare clip view, and clicks there focus nothing.
+    override func tile() {
+        super.tile()
+        guard let textView = documentView as? NSTextView else { return }
+        textView.minSize = NSSize(width: 0, height: contentSize.height)
+        if textView.frame.height < contentSize.height {
+            textView.setFrameSize(NSSize(width: textView.frame.width, height: contentSize.height))
+        }
+    }
 }
 
 final class ScratchpadTextView: NSTextView {

@@ -28,7 +28,7 @@ enum AuxiliaryWindow {
             window.contentViewController = controller
             window.setContentSize(size)
         } else {
-            window = NSWindow(contentViewController: controller)
+            window = MenuRoutingWindow(contentViewController: controller)
             window.styleMask = [.titled, .closable, .miniaturizable]
             window.isReleasedWhenClosed = false
             window.setContentSize(size)
@@ -56,5 +56,22 @@ enum AuxiliaryWindow {
             NotificationCenter.default.removeObserver(observer)
         }
         windows[id] = nil
+    }
+}
+
+/// desk is an accessory app and never owns the menu bar; observed on macOS 26, its
+/// windows then do not get the main menu's key equivalents (⌘W, ⌘C, ⌘V, ⌘Q…) by
+/// themselves. Offer unhandled Command-key events to the main menu explicitly.
+final class MenuRoutingWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        // ⌘W is listed twice in the main menu (Close Tab, Close Window); the menu stops
+        // at the first, which is disabled outside a terminal.
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "w" {
+            performClose(nil)
+            return true
+        }
+        return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
     }
 }

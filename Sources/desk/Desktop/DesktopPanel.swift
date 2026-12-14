@@ -42,6 +42,24 @@ final class DesktopPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Same reason as `MenuRoutingWindow`: an accessory app's windows have to offer
+    /// Command-key events to the main menu themselves (⌘T, ⌘W, ⌘C, ⌘V, ⌘Q…).
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+    }
+
+    /// Observed on macOS 26: a click on a desktop-level panel does not always activate
+    /// desk or make the panel key (the click is delivered, but typing then goes
+    /// nowhere). Claim focus explicitly on every mouse-down instead of relying on it.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            if !styleMask.contains(.nonactivatingPanel), !NSApp.isActive { NSApp.activate() }
+            if !isKeyWindow { makeKey() }
+        }
+        super.sendEvent(event)
+    }
+
     /// Puts the panel back on the desktop layer. Safe to call at any time.
     func reassertDesktopLevel() {
         if level != Self.desktopLevel { level = Self.desktopLevel }
